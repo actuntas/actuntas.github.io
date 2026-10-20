@@ -340,6 +340,38 @@ a { text-decoration: none; color: inherit; }
     transition: transform 0.6s var(--ease);
 }
 .project-card:hover .screenshot-container img { transform: translateY(-8px) scale(1.04); }
+.project-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.card-badge {
+    position: absolute;
+    top: 16px; right: 16px;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #ffb59e;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(245,74,20,0.16);
+    border: 1px solid rgba(245,74,20,0.35);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+.card-badge::before {
+    content: "";
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #F54A14;
+    animation: pulse-brand 2s infinite;
+}
+@keyframes pulse-brand {
+    0%   { box-shadow: 0 0 0 0 rgba(245,74,20,0.6); }
+    70%  { box-shadow: 0 0 0 6px rgba(245,74,20,0); }
+    100% { box-shadow: 0 0 0 0 rgba(245,74,20,0); }
+}
 
 .card-info { padding: 26px; display: flex; flex-direction: column; flex-grow: 1; }
 .card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }

@@ -1,5 +1,16 @@
 document.addEventListener('DOMContentLoaded', () => {
     const projectData = {
+        otcn: {
+            name: 'OTCN - Crypto Exchange (Coming soon)',
+            images: [
+                'assets/otcn/main.webp',
+                'assets/otcn/markets.webp',
+                'assets/otcn/pair.webp',
+                'assets/otcn/search.webp',
+                'assets/otcn/register.webp',
+                'assets/otcn/menu.webp'
+            ]
+        },
         coino: {
             name: 'Coino - Crypto Exchange',
             images: [
@@ -62,9 +73,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const closeModalButton = document.getElementById('close-modal-button');
     const projectCards = document.querySelectorAll('.project-card');
 
+    let closeTimer = null;
+    let lastFocused = null;
+
     const openModal = (projectName) => {
         const project = projectData[projectName];
         if (!project) return;
+        clearTimeout(closeTimer);
+        lastFocused = document.activeElement;
 
         modalTitle.textContent = project.name;
         modalImagesContainer.innerHTML = '';
@@ -84,20 +100,28 @@ document.addEventListener('DOMContentLoaded', () => {
         void modal.offsetWidth;
         modal.classList.add('show');
         document.body.style.overflow = 'hidden';
+        closeModalButton.focus();
     };
 
     const closeModal = () => {
         modal.classList.remove('show');
         document.body.style.overflow = '';
-        setTimeout(() => {
+        closeTimer = setTimeout(() => {
             modal.style.display = 'none';
         }, 300);
+        if (lastFocused) lastFocused.focus();
     };
 
     projectCards.forEach(card => {
         card.addEventListener('click', () => {
             const projectName = card.getAttribute('data-project');
             openModal(projectName);
+        });
+        card.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                openModal(card.getAttribute('data-project'));
+            }
         });
     });
 
@@ -154,7 +178,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     
     document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && modal.style.display === 'flex') {
+        if (event.key === 'Escape' && modal.classList.contains('show')) {
             closeModal();
         }
     });
