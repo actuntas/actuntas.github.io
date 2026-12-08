@@ -146,6 +146,7 @@
     state.selected = symbol;
     renderOverview();
     renderDetail();
+    refreshDepth();
   }
 
   // --- Live feed ---
@@ -246,6 +247,8 @@
     }));
     renderOverview();
     renderDetail();
+    refreshRatios();
+    if (!state.assets.get(state.selected).walls) refreshDepth();
   }
 
   // --- Overview ---
@@ -306,6 +309,8 @@
     renderSetups();
     renderBacktest();
     renderNews();
+    renderLiquidations();
+    renderOrderBook();
     drawChart();
     updateBacktest();
   }
@@ -330,10 +335,12 @@
       const filled = Math.min(5, Math.max(1, Math.round(level.strength / 1.6)));
       const extra = level.sources.length > 3 ? ` +${level.sources.length - 3}` : '';
       const isResistance = kind === 'resistance';
+      const wall = wallNear(entry, level, kind);
+      const wallText = wall ? `<span class="level__wall"> · Duvar ${fmtUsd(wall.usd)}</span>` : '';
       return `<div class="level level--${kind}" title="${level.sources.join(' · ')}">
         <div class="level__id">${isResistance ? 'R' : 'S'}${index + 1}</div>
         <div>
-          <div class="level__price num">${fmt(level.price, asset.decimals)}</div>
+          <div class="level__price num">${fmt(level.price, asset.decimals)}${wallText}</div>
           <div class="level__sources">${level.sources.slice(0, 3).join(' · ')}${extra}</div>
         </div>
         <div>
@@ -453,6 +460,156 @@
       }
     }
     $('signals-positioning').innerHTML = positioning.join('') || '<div class="subtle">Veri yok</div>';
+  }
+
+  // --- Flow & depth ---
+
+  const DEPTH_REFRESH_MS = 60 * 1000;
+  const timeOfDay = (t) => new Date(t).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+  function startLiquidations() {
+    state.liquidations = MarketLayers.createLiquidationFeed(ASSETS.map((a) => a.symbol), {
+      onEvent: (symbol, event) => {
+        state.onLiquidation?.(symbol, event);
+        if (symbol === state.selected) scheduleFlowRender();
+      },
+    });
+    $('liq-since').textContent = `${timeOfDay(state.liquidations.startedAt).slice(0, 5)} itibarıyla`;
+  }
+
+  let flowRenderQueued = false;
+  function scheduleFlowRender() {
+    if (flowRenderQueued) return;
+    flowRenderQueued = true;
+    setTimeout(() => { flowRenderQueued = false; renderLiquidations(); }, 500);
+  }
+
+  function splitBar(a, b, colorA, colorB) {
+    const total = a + b;
+    if (!total) return '<div class="split-bar"></div>';
+    return `<div class="split-bar"><span style="width:${a / total * 100}%;background:${colorA}"></span><span style="flex:1;background:${colorB}"></span></div>`;
+  }
+
+  function renderLiquidations() {
+    const feed = state.liquidations;
+    if (!feed) return;
+    const { asset } = state.assets.get(state.selected);
+    const hour = feed.summary(asset.symbol, 3600000);
+    const all = feed.summary(asset.symbol, Infinity);
+    const recent = feed.recent(asset.symbol, 6);
+
+    $('liquidations').innerHTML = `
+      <div class="kv num"><span>Son 1 saat</span><span>${fmtUsd(hour.long + hour.short)}</span></div>
+      ${splitBar(hour.long, hour.short, 'var(--down)', 'var(--up)')}
+      <div class="split-legend num"><span>Long: ${fmtUsd(hour.long)}</span><span>Short: ${fmtUsd(hour.short)}</span></div>
+      <div class="kv num" style="margin-top:8px"><span>Açılıştan beri</span><span>${fmtUsd(all.long + all.short)} · ${all.count} emir</span></div>
+      <div class="feed">${recent.map((e) => `
+        <div class="feed__row num">
+          <span class="subtle">${timeOfDay(e.time).slice(0, 5)}</span>
+          <span class="${e.side === 'long' ? 'down' : 'up'}">${e.side === 'long' ? 'Long likide' : 'Short likide'} @ ${fmt(e.price, asset.decimals)}</span>
+          <span>${fmtUsd(e.usd)}</span>
+        </div>`).join('') || '<div class="subtle" style="font-size:12px">Henüz likidasyon yok. Akış canlı; olaylar geldikçe listelenir.</div>'}
+      </div>
+      <div class="subtle" style="font-size:11px;margin-top:8px">Binance saniyede sembol başına en fazla bir likidasyon yayınlar; toplamlar alt sınırdır.</div>`;
+  }
+
+  async function refreshDepth() {
+    const entry = state.assets.get(state.selected);
+    if (!entry.analysis) return;
+    try {
+      const book = await MarketLayers.loadDepth(entry.asset);
+      entry.walls = MarketLayers.findWalls(book, priceOf(entry), entry.analysis.atr);
+      entry.wallsAt = Date.now();
+    } catch (err) {
+      console.error(`Depth failed for ${entry.asset.symbol}`, err);
+    }
+    if (entry.asset.symbol === state.selected) {
+      renderOrderBook();
+      renderLevels();
+      state.onWalls?.(entry);
+    }
+  }
+
+  function renderOrderBook() {
+    const entry = state.assets.get(state.selected);
+    const w = entry.walls;
+    if (!w) {
+      $('orderbook').innerHTML = '<div class="subtle">Yükleniyor…</div>';
+      return;
+    }
+    const price = priceOf(entry);
+    const dec = entry.asset.decimals;
+    const wallRows = (list, cls) => list.map((b) => `
+      <div class="wall num">
+        <span>${fmt(b.price, dec)} <span class="subtle">(${fmtPct((b.price / price - 1) * 100, 1)})</span></span>
+        <span class="${cls}">${fmtUsd(b.usd)}</span>
+        <span class="subtle">${fmt(b.multiple, 1)}×</span>
+      </div>`).join('') || '<div class="subtle" style="font-size:12px;padding:6px 0">Belirgin duvar yok</div>';
+
+    $('orderbook').innerHTML = `
+      <div class="kv num"><span>±%1 içinde alış / satış</span><span>${fmtUsd(w.bidNear)} / ${fmtUsd(w.askNear)}</span></div>
+      ${splitBar(w.bidNear, w.askNear, 'var(--up)', 'var(--down)')}
+      <div class="split-legend num"><span>Alış %${fmt((w.bidShare ?? 0) * 100, 0)}</span><span>Satış %${fmt((1 - (w.bidShare ?? 0)) * 100, 0)}</span></div>
+      <div class="wall__label">Satış duvarları</div>${wallRows(w.askWalls, 'down')}
+      <div class="wall__label">Alış duvarları</div>${wallRows(w.bidWalls, 'up')}
+      <div class="subtle" style="font-size:11px;margin-top:8px">İncelenen aralık ±%${fmt(w.rangePct, 1)}, taraf başına 16 dilim; fiyata en yakın 2 dilim hariç. Duvar: medyan dilimin en az 3 katı emir. Emirler her an çekilebilir.</div>`;
+    $('book-updated').textContent = entry.wallsAt ? `${timeOfDay(entry.wallsAt).slice(0, 5)}` : '';
+  }
+
+  // Wall on the matching side within one bin of a level.
+  function wallNear(entry, level, kind) {
+    const w = entry.walls;
+    if (!w) return null;
+    const list = kind === 'resistance' ? w.askWalls : w.bidWalls;
+    return list.find((b) => Math.abs(b.price - level.price) <= w.binSize) ?? null;
+  }
+
+  async function refreshRatios() {
+    const get = (s) => state.assets.get(s);
+    const btc = get('BTCUSDT'), eth = get('ETHUSDT'), xaut = get('XAUTUSDT'), xag = get('XAGUSDT');
+    const rows = [];
+    const add = (name, num, den, decimals, note) => {
+      if (!num.candles || !den.candles) return;
+      const series = MarketLayers.ratioSeries(num.candles.daily, den.candles.daily);
+      const d = MarketLayers.describeRatio(series.slice(0, -1), priceOf(num) / priceOf(den));
+      if (d) rows.push({ name, decimals, note, ...d });
+    };
+    add('Altın / Gümüş', xaut, xag, 1, 'Yüksek değer: gümüş altına göre ucuz');
+    add('ETH / BTC', eth, btc, 5, 'Düşüş: ETH, BTC’ye göre zayıf');
+    add('BTC / Altın (ons)', btc, xaut, 2, 'Bir BTC kaç ons altın eder');
+
+    let premium = null;
+    try {
+      const gold = await MarketLayers.loadGoldReference();
+      premium = (priceOf(xaut) / gold.mark - 1) * 100;
+    } catch (err) {
+      console.error('Gold reference failed', err);
+    }
+    state.ratios = { rows, premium };
+    renderRatios();
+  }
+
+  function sparkline(values) {
+    if (values.length < 2) return '';
+    const min = Math.min(...values), max = Math.max(...values), range = max - min || 1;
+    const pts = values.map((v, i) => `${(i / (values.length - 1) * 84).toFixed(1)},${(26 - (v - min) / range * 24).toFixed(1)}`).join(' ');
+    return `<svg viewBox="0 0 84 28" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--series-1)" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+  }
+
+  function renderRatios() {
+    const r = state.ratios;
+    if (!r) return;
+    const rows = r.rows.map((x) => `
+      <div class="ratio">
+        <div><span class="ratio__name">${x.name}</span> <span class="ratio__value num">${fmt(x.current, x.decimals)}</span></div>
+        ${sparkline(x.sparkline)}
+        <div class="ratio__meta num">1y %${fmt(x.percentile * 100, 0)} · 30g <span class="${tone(x.change30d)}">${fmtPct(x.change30d, 1)}</span> · ${x.note}</div>
+      </div>`).join('');
+    const premium = isNum(r.premium)
+      ? `<div class="ratio"><div><span class="ratio__name">XAUT primi (altın vadeliye göre)</span> <span class="ratio__value num ${tone(r.premium)}">${fmtPct(r.premium, 2)}</span></div><div></div>
+          <div class="ratio__meta">Pozitif: tokenize altın fiziki altın fiyatının üzerinde işlem görüyor</div></div>`
+      : '';
+    $('ratios').innerHTML = rows + premium || '<div class="subtle">Yükleniyor…</div>';
   }
 
   // --- Backtest ---
@@ -835,6 +992,8 @@
   setInterval(renderFeedStatus, 60 * 1000);
   connect('spot');
   connect('futures');
+  startLiquidations();
+  setInterval(refreshDepth, DEPTH_REFRESH_MS);
   refresh();
   refreshEditorial();
   setInterval(refresh, REFRESH_MS);
