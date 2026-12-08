@@ -137,7 +137,10 @@ a { color: inherit; }
 .theme { padding: 16px; }
 .theme__title { font-size: 13px; font-weight: 600; }
 .theme__figure { margin: 4px 0 2px; font-size: 22px; font-weight: 600; }
+.theme__figure small { font-size: 12px; font-weight: 400; }
 .theme p { margin: 6px 0 0; font-size: 12.5px; color: var(--text-2); }
+.theme p a { text-decoration: none; }
+.theme p a:hover { text-decoration: underline; }
 .theme__source { margin-top: 8px; font-size: 11px; color: var(--text-3); }
 
 /* Overview table */
@@ -253,7 +256,8 @@ a { color: inherit; }
 .news-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
 .news-item:last-child { border-bottom: 0; }
 .news-item__date { font-size: 11px; color: var(--text-3); }
-.news-item__title { margin: 2px 0; font-weight: 600; }
+.news-item__title { display: block; margin: 2px 0; font-weight: 600; text-decoration: none; }
+.news-item__title:hover { text-decoration: underline; }
 .news-item p { margin: 0; font-size: 12.5px; color: var(--text-2); }
 .news-item a { font-size: 11px; color: var(--text-3); }
 .outlook ul { margin: 0; padding-left: 18px; }

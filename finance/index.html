@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.binance.com https://fapi.binance.com wss://stream.binance.com:9443 wss://fstream.binance.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
   <title>Piyasa Masası</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -51,7 +53,7 @@
       <div class="card" id="calendar"></div>
     </section>
 
-    <h2 class="section-title">Piyasayı yöneten temalar</h2>
+    <h2 class="section-title">Gündem <small>Son 48 saatte en çok öne çıkan konular</small></h2>
     <section class="themes" id="themes"></section>
 
     <h2 class="section-title">Genel bakış</h2>
@@ -131,20 +133,19 @@
 
     <h2 class="section-title">Haberler ve beklentiler</h2>
     <section class="news-layout">
-      <div class="card panel"><h3>Öne çıkanlar</h3><div id="news"></div></div>
-      <div class="card panel outlook"><h3>Beklentiler ve izlenecekler</h3><div id="outlook"></div></div>
+      <div class="card panel"><h3>Öne çıkan başlıklar <small class="subtle">kaynak dilinde</small></h3><div id="news"></div></div>
+      <div class="card panel outlook"><h3>Beklentiler ve izlenecekler <small class="subtle">canlı veriden</small></h3><div id="outlook"></div></div>
     </section>
 
     <footer class="footer">
       <p><b>Yatırım tavsiyesi değildir.</b> Senaryolar fiyat verisine sabit kurallar uygulanarak üretilir ve kişisel risk profilini dikkate almaz.</p>
       <p>Fiyat, gösterge ve vadeli piyasa verileri Binance’ten canlı alınır (spot: BTC, ETH, SOL, XRP, XAUT; vadeli: XAG). Seviyeler beş dakikada bir yeniden hesaplanır. <span id="feed-status"></span></p>
-      <p>Haber özeti; Cointelegraph, The Block, Decrypt, CoinDesk, Investing.com, MarketWatch, FXEmpire ve Federal Reserve akışlarından saatlik olarak derlenir, Claude tarafından elenip Türkçe özetlenir. Ekonomik takvim ABD verilerini kapsar.</p>
+      <p>Başlıklar Cointelegraph, The Block, Decrypt, CoinDesk, Investing.com, MarketWatch, FXEmpire ve Federal Reserve akışlarından saatlik toplanır; konu ve önem puanına göre sıralanır, benzer haberler birleştirilir. Ekonomik takvim ABD verilerini kapsar. Beklentiler bölümü sayfadaki canlı verilerden üretilir.</p>
       <p>Yöntem: günlük ve 4 saatlik salınım noktaları, günlük ve haftalık klasik pivotlar, SMA20/50/200, 90 günlük salınımın Fibonacci seviyeleri ve 52 haftalık uçlar 0,3 ATR içinde birleştirilir; güç, çakışan kaynakların ağırlıklı toplamıdır. Senaryolarda yalnızca güçlü seviyeler tetikleyici olarak kullanılır; risk/ödül ilk hedefe göre hesaplanır.</p>
     </footer>
   </main>
 
   <script src="js/analysis.js"></script>
-  <script src="js/content.js"></script>
   <script src="js/editorial.js"></script>
   <script src="js/market-layers.js"></script>
   <script src="js/alerts.js"></script>

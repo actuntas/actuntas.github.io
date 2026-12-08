@@ -2,7 +2,14 @@
 (function () {
   'use strict';
 
-  const { ASSETS } = Content;
+  const ASSETS = [
+    { symbol: 'BTCUSDT', code: 'BTC', name: 'Bitcoin', market: 'spot', decimals: 0 },
+    { symbol: 'ETHUSDT', code: 'ETH', name: 'Ethereum', market: 'spot', decimals: 2 },
+    { symbol: 'SOLUSDT', code: 'SOL', name: 'Solana', market: 'spot', decimals: 2 },
+    { symbol: 'XRPUSDT', code: 'XRP', name: 'XRP', market: 'spot', decimals: 4 },
+    { symbol: 'XAUTUSDT', code: 'XAUT', name: 'Tether Gold', note: '1 ons altın', market: 'spot', decimals: 1 },
+    { symbol: 'XAGUSDT', code: 'XAG', name: 'Gümüş', note: 'vadeli', market: 'futures', decimals: 3 },
+  ];
 
   const STREAMS = {
     spot: 'wss://stream.binance.com:9443/stream?streams=',
@@ -28,7 +35,7 @@
     selected: ASSETS[0].symbol,
     timeframe: 'daily',
     assets: new Map(ASSETS.map((a) => [a.symbol, { asset: a, livePrice: null, change24h: null }])),
-    editorial: Editorial.normalizeFallback(Content),
+    editorial: Editorial.empty(),
   };
   let chartGeometry = null;
   let renderQueued = false;
@@ -70,15 +77,16 @@
     const ed = state.editorial;
     const ev = ed.keyEvent;
 
-    $('key-event').innerHTML = `
-      <div class="event__label">Sıradaki yüksek etkili olay</div>
-      <div class="event__title">${ev.title}</div>
-      <div class="event__meta">${ev.schedule}</div>
-      <div class="countdown num" id="countdown"></div>
-      ${ev.expectation ? `<div style="font-size:12.5px">${ev.expectation}</div>` : ''}
-      ${ev.note ? `<div class="event__note">${ev.note}</div>` : ''}`;
+    $('key-event').innerHTML = ev
+      ? `<div class="event__label">Sıradaki yüksek etkili olay</div>
+        <div class="event__title">${ev.title}</div>
+        <div class="event__meta">${ev.schedule}</div>
+        <div class="countdown num" id="countdown"></div>
+        ${ev.expectation ? `<div style="font-size:12.5px">${ev.expectation}</div>` : ''}`
+      : `<div class="event__label">Sıradaki yüksek etkili olay</div>
+        <div class="event__meta">${ed.live ? 'Önümüzdeki iki haftada yüksek etkili ABD verisi yok.' : 'Takvim yükleniyor…'}</div>`;
 
-    const impactBadge = { high: ['high', 'Yüksek'], medium: ['medium', 'Orta'], context: ['context', 'Bağlam'] };
+    const impactBadge = { high: ['high', 'Yüksek'], medium: ['medium', 'Orta'] };
     $('calendar').innerHTML = ed.calendar.map((e) => {
       const [cls, label] = e.past ? ['context', 'Gerçekleşti'] : impactBadge[e.impact];
       return `<div class="calendar__row${e.past ? ' is-past' : ''}">
@@ -86,16 +94,15 @@
         <div><b>${e.title}</b><div class="calendar__body">${e.body}</div></div>
         <span class="badge badge--${cls}">${label}</span>
       </div>`;
-    }).join('') || '<div class="placeholder">Bu hafta için ABD takvim verisi yok</div>';
+    }).join('') || `<div class="placeholder">${ed.live ? 'Bu dönem için ABD takvim verisi yok' : 'Takvim yükleniyor…'}</div>`;
 
-    const figureTone = { up: 'up', down: 'down', neutral: '' };
-    $('themes').innerHTML = ed.themes.map((t) => `
+    $('themes').innerHTML = ed.topics.map((t) => `
       <article class="card theme">
-        <div class="theme__title">${t.title}</div>
-        <div class="theme__figure ${figureTone[t.tone] ?? ''}">${t.figure}</div>
-        <p>${t.body}</p>
-        <div class="theme__source">${t.source}</div>
-      </article>`).join('');
+        <div class="theme__title">${t.label}</div>
+        <div class="theme__figure">${t.count} <small class="subtle">haber</small></div>
+        ${t.lead ? `<p><a href="${t.lead.url}" target="_blank" rel="noopener noreferrer">${t.lead.title}</a></p>` : ''}
+        <div class="theme__source">${t.sources}</div>
+      </article>`).join('') || `<div class="subtle">${ed.live ? 'Son 48 saatte öne çıkan konu yok.' : 'Gündem yükleniyor…'}</div>`;
 
     renderFeedStatus();
     tick();
@@ -103,15 +110,13 @@
 
   function renderFeedStatus() {
     const ed = state.editorial;
-    let text;
-    if (!ed.live) text = `Haber ve makro içerik ${ed.asOf} itibarıyla derlenmiştir (canlı akışa ulaşılamadı).`;
-    else if (ed.hasDigest) text = `Takvim ve haber akışı ${relativeTime(ed.updatedAt)} güncellendi; editoryal özet ${relativeTime(ed.digestAt)} üretildi.`;
-    else text = `Takvim ve haber akışı ${relativeTime(ed.updatedAt)} güncellendi. Türkçe özet devre dışı; başlıklar kaynağındaki dilde gösteriliyor.`;
-    $('feed-status').textContent = text;
+    $('feed-status').textContent = ed.live
+      ? `Takvim ve haber akışı ${relativeTime(ed.updatedAt)} güncellendi.`
+      : 'Haber ve takvim akışına şu an ulaşılamıyor.';
   }
 
   async function refreshEditorial() {
-    state.editorial = await Editorial.load(Content);
+    state.editorial = await Editorial.load();
     renderEditorial();
     renderNews();
   }
@@ -517,7 +522,7 @@
 
   async function refreshDepth() {
     const entry = state.assets.get(state.selected);
-    if (!entry.analysis) return;
+    if (!entry.analysis || (document.hidden && entry.walls)) return;
     try {
       const book = await MarketLayers.loadDepth(entry.asset);
       entry.walls = MarketLayers.findWalls(book, priceOf(entry), entry.analysis.atr);
@@ -528,6 +533,7 @@
     if (entry.asset.symbol === state.selected) {
       renderOrderBook();
       renderLevels();
+      renderOutlook();
       state.onWalls?.(entry);
     }
   }
@@ -589,6 +595,7 @@
     }
     state.ratios = { rows, premium };
     renderRatios();
+    renderOutlook();
   }
 
   function sparkline(values) {
@@ -617,7 +624,6 @@
   // --- Alerts ---
 
   const TOAST_MS = 9000;
-  const stripTags = (html) => String(html ?? '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
   const escapeText = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let unreadAlerts = 0;
 
@@ -765,6 +771,7 @@
     if (entry.asset.symbol !== state.selected) return;
     renderBacktest();
     renderSetups();
+    renderOutlook();
   }
 
   function renderBacktest() {
@@ -835,16 +842,77 @@
   }
 
   function renderNews() {
-    const { code } = state.assets.get(state.selected).asset;
-    const { news, outlook } = state.editorial;
-    $('news').innerHTML = (news[code] ?? []).map((n) => `
+    const entry = state.assets.get(state.selected);
+    const items = Editorial.headlinesFor(state.editorial, entry.asset.code);
+    $('news').innerHTML = items.map((n) => `
       <div class="news-item">
-        <div class="news-item__date">${n.date}${n.lang === 'en' ? ' <span class="badge badge--context">EN</span>' : ''}</div>
-        <div class="news-item__title">${n.title}</div>
-        ${n.body ? `<p>${n.body}</p>` : ''}
-        <a href="${n.url}" target="_blank" rel="noopener noreferrer">${n.source} ↗</a>
-      </div>`).join('') || '<div class="subtle">Son 48 saatte bu varlık için kayda değer haber yok.</div>';
-    $('outlook').innerHTML = `<ul>${(outlook[code] ?? []).map((x) => `<li>${x}</li>`).join('')}</ul>`;
+        <div class="news-item__date">${n.date} · ${n.source}</div>
+        <a class="news-item__title" href="${n.url}" target="_blank" rel="noopener noreferrer">${n.title}</a>
+      </div>`).join('') || `<div class="subtle">${state.editorial.live ? 'Son 48 saatte bu varlık için öne çıkan haber yok.' : 'Haberler yükleniyor…'}</div>`;
+    renderOutlook();
+  }
+
+  // Turkish outlook generated from live data; never goes stale.
+  function buildOutlook(entry) {
+    const { asset, analysis: a, derivatives: d } = entry;
+    if (!a) return [];
+    const price = priceOf(entry);
+    const dec = asset.decimals;
+    const out = [];
+
+    const rsiState = a.rsiDaily < 30 ? 'aşırı satımda' : a.rsiDaily > 70 ? 'aşırı alımda' : 'nötr bölgede';
+    const vs50 = isNum(a.sma50) ? `, fiyat SMA50'nin %${fmt(Math.abs(price / a.sma50 - 1) * 100, 1)} ${price > a.sma50 ? 'üzerinde' : 'altında'}` : '';
+    out.push(`<b>Trend:</b> ${Analysis.trendLabel(a.trendScore).toLocaleLowerCase(LOCALE)}${vs50}. Günlük RSI ${fmt(a.rsiDaily, 1)} ile ${rsiState}.`);
+
+    const res = a.resistance.find((l) => l.strength >= 2.5);
+    const sup = a.support.find((l) => l.strength >= 2.5);
+    const levelText = (l, kind) => {
+      if (!l) return null;
+      const wall = wallNear(entry, l, kind);
+      return `${kind === 'resistance' ? 'direnç' : 'destek'} ${fmt(l.price, dec)} (${fmtPct((l.price / price - 1) * 100, 1)}${wall ? `, ${fmtUsd(wall.usd)} emir duvarı` : ''})`;
+    };
+    const levels = [levelText(res, 'resistance'), levelText(sup, 'support')].filter(Boolean);
+    if (levels.length) out.push(`<b>Kritik seviyeler:</b> en yakın güçlü ${levels.join(', ')}.`);
+
+    if (entry.backtest) {
+      const ranked = Object.keys(SETUP_COPY)
+        .map((id) => ({ id, ...preferredStats(entry.backtest, id) }))
+        .filter((x) => x.stats.count >= MIN_SAMPLE)
+        .sort((x, y) => y.stats.avgR - x.stats.avgR);
+      if (ranked.length >= 2) {
+        const best = ranked[0], worst = ranked[ranked.length - 1];
+        const r = (s) => `${s.avgR >= 0 ? '+' : '−'}${fmt(Math.abs(s.avgR), 2)}R`;
+        out.push(`<b>Geçmiş veriler:</b> bu varlıkta en iyi sonuç veren senaryo "${SETUP_COPY[best.id].title}" (ort. ${r(best.stats)}, ${best.stats.count} işlem); en zayıfı "${SETUP_COPY[worst.id].title}" (ort. ${r(worst.stats)}).`);
+      }
+    }
+
+    if (d && isNum(d.fundingPct)) {
+      const funding = d.fundingPct < -0.003 ? 'negatif (short tarafı kalabalık)' : d.fundingPct > 0.03 ? 'yüksek pozitif (long tarafı kalabalık)' : 'nötr';
+      const oi = isNum(d.openInterestChangePct) ? `; açık pozisyon 7 günde ${fmtPct(d.openInterestChangePct, 0)}` : '';
+      out.push(`<b>Pozisyonlanma:</b> fonlama ${funding}${oi}.`);
+    }
+
+    const ratios = state.ratios;
+    if (ratios) {
+      const gs = ratios.rows.find((x) => x.name.startsWith('Altın / Gümüş'));
+      if (asset.code === 'XAUT' && isNum(ratios.premium)) out.push(`<b>Prim:</b> XAUT altın vadelisine göre ${fmtPct(ratios.premium, 2)} ${ratios.premium >= 0 ? 'primli' : 'iskontolu'}.`);
+      if (asset.code === 'XAG' && gs) out.push(`<b>Göreli değer:</b> altın/gümüş oranı ${fmt(gs.current, 1)}, 1 yıllık aralığın %${fmt(gs.percentile * 100, 0)}'inde.`);
+      const eb = ratios.rows.find((x) => x.name.startsWith('ETH / BTC'));
+      if (asset.code === 'ETH' && eb) out.push(`<b>Göreli güç:</b> ETH/BTC 30 günde ${fmtPct(eb.change30d, 1)}, 1 yıllık aralığın %${fmt(eb.percentile * 100, 0)}'inde.`);
+    }
+
+    const next = state.editorial.upcomingEvents.find((e) => e.time - Date.now() < 7 * 86400000);
+    if (next) {
+      const when = new Date(next.time).toLocaleString(LOCALE, { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const fc = next.forecast ? `, beklenti ${Editorial.formatValue(next.forecast)}` : '';
+      out.push(`<b>Takvim:</b> ${escapeText(next.titleTr ?? next.title)} ${when} TSİ${fc}. Açıklama öncesi oynaklık artabilir.`);
+    }
+    return out;
+  }
+
+  function renderOutlook() {
+    const items = buildOutlook(state.assets.get(state.selected));
+    $('outlook').innerHTML = items.length ? `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>` : '<div class="subtle">Veriler yükleniyor…</div>';
   }
 
   // --- Chart ---
@@ -1090,11 +1158,12 @@
     $('clock').textContent = new Date(now).toLocaleTimeString(LOCALE);
 
     const ev = state.editorial.keyEvent;
-    alerts.onCalendar({ timeUtc: ev.timeUtc, titleText: stripTags(ev.title), expectationText: stripTags(ev.expectation) });
+    if (!ev) return;
+    alerts.onCalendar(ev);
 
     const el = $('countdown');
     if (!el) return;
-    let remaining = state.editorial.keyEvent.timeUtc - now;
+    let remaining = ev.timeUtc - now;
     if (remaining <= 0) {
       el.innerHTML = '<span class="badge badge--high">Açıklandı</span>';
       return;

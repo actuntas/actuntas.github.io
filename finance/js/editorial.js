@@ -1,4 +1,5 @@
-// Editorial feed: news digest + economic calendar, with static fallback.
+// Editorial feed: curated headlines, topics and the US economic calendar.
+// All feed text is untrusted: escape everything, allow only http(s) links.
 (function (global) {
   'use strict';
 
@@ -6,27 +7,26 @@
   const TIME_ZONE = 'Europe/Istanbul';
   const LOCALE = 'tr-TR';
 
-  const ASSET_PATTERNS = {
-    BTC: /\b(bitcoin|btc)\b/i,
-    ETH: /\b(ether|ethereum|eth)\b/i,
-    SOL: /\b(solana|sol)\b/i,
-    XRP: /\b(xrp|ripple)\b/i,
-    XAUT: /\b(gold|bullion|xaut)\b/i,
-    XAG: /\bsilver\b/i,
-  };
-
   const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const safeUrl = (u) => (/^https?:\/\//i.test(u ?? '') ? escapeHtml(u) : '#');
+  const safeUrl = (u) => (/^https?:\/\/[^\s"'<>]+$/i.test(u ?? '') ? escapeHtml(u) : '#');
 
   const formatDay = (t) => new Date(t).toLocaleDateString(LOCALE, { timeZone: TIME_ZONE, day: 'numeric', month: 'short' });
   const formatTime = (t) => new Date(t).toLocaleTimeString(LOCALE, { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit' });
   const formatLong = (t) => new Date(t).toLocaleDateString(LOCALE, { timeZone: TIME_ZONE, day: 'numeric', month: 'long', weekday: 'long' });
+
+  // "4.25%" -> "%4,25", "-0.1%" -> "%-0,1"
+  const trValue = (v) => {
+    const s = String(v).replace(/(\d)\.(\d)/g, '$1,$2');
+    return escapeHtml(s.endsWith('%') ? `%${s.slice(0, -1)}` : s);
+  };
 
   async function fetchJson(name) {
     const res = await fetch(`${DATA_BASE}${name}?t=${Math.floor(Date.now() / 60000)}`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`${res.status} ${name}`);
     return res.json();
   }
+
+  const eventTitle = (e) => escapeHtml(e.titleTr ?? e.title);
 
   // Group same-time events (e.g. the FOMC block) into one row.
   function groupEvents(events) {
@@ -36,19 +36,8 @@
       if (last && last.time === e.time) last.items.push(e);
       else groups.push({ time: e.time, items: [e] });
     }
-    return groups.map((g) => ({
-      time: g.time,
-      impact: g.items.some((e) => e.impact === 'high') ? 'high' : 'medium',
-      items: g.items,
-      title: g.items.map((e) => e.titleTr ?? e.title).join(' · '),
-    }));
+    return groups.map((g) => ({ ...g, impact: g.items.some((e) => e.impact === 'high') ? 'high' : 'medium' }));
   }
-
-  // "4.25%" -> "%4,25", "-0.1%" -> "%-0,1", "215K" -> "215K"
-  const trValue = (v) => {
-    const s = String(v).replace(/(\d)\.(\d)/g, '$1,$2');
-    return escapeHtml(s.endsWith('%') ? `%${s.slice(0, -1)}` : s);
-  };
 
   function valuesLine(e) {
     const parts = [];
@@ -59,101 +48,87 @@
   }
 
   function buildCalendar(events, now) {
-    const groups = groupEvents(events.filter((e) => e.time > now - 12 * 3600000));
-    return groups.slice(0, 6).map((g) => {
+    return groupEvents(events.filter((e) => e.time > now - 12 * 3600000)).slice(0, 6).map((g) => {
       const withValues = g.items.filter((e) => e.forecast || e.previous || e.actual);
-      const body = withValues.map((e) => `${escapeHtml(e.titleTr ?? e.title)}: ${valuesLine(e)}`).join('<br>');
       return {
         when: `${formatDay(g.time)} · ${formatTime(g.time)}`,
-        title: escapeHtml(g.title),
-        body: body || (g.time < now ? 'Gerçekleşti' : 'Beklenti verisi yok'),
+        title: g.items.map(eventTitle).join(' · '),
+        body: withValues.map((e) => `${eventTitle(e)}: ${valuesLine(e)}`).join('<br>') || (g.time < now ? 'Gerçekleşti' : 'Beklenti verisi yok'),
         impact: g.impact,
         past: g.time < now,
       };
     });
   }
 
-  function buildKeyEvent(events, now, note) {
+  function buildKeyEvent(events, now) {
     const next = groupEvents(events.filter((e) => e.time > now && e.impact === 'high'))[0];
     if (!next) return null;
     const lead = next.items.find((e) => e.forecast) ?? next.items[0];
-    const followUp = events.find((e) => e.time > next.time && e.time - next.time <= 3600000 && /press conference/i.test(e.title));
-    const schedule = `${formatLong(next.time)}, ${formatTime(next.time)} TSİ${followUp ? ` · Basın toplantısı ${formatTime(followUp.time)}` : ''}`;
-    const expectation = lead.forecast
-      ? `${escapeHtml(lead.titleTr ?? lead.title)}: beklenti <b>${trValue(lead.forecast)}</b>${lead.previous ? `, önceki ${trValue(lead.previous)}` : ''}.`
-      : '';
+    const press = events.find((e) => e.time > next.time && e.time - next.time <= 3600000 && /press conference/i.test(e.title));
     return {
-      title: escapeHtml(next.items[0].titleTr ?? next.items[0].title),
+      title: eventTitle(next.items[0]),
       timeUtc: next.time,
-      schedule,
-      expectation,
-      note: escapeHtml(note ?? ''),
+      schedule: `${formatLong(next.time)}, ${formatTime(next.time)} TSİ${press ? ` · Basın toplantısı ${formatTime(press.time)}` : ''}`,
+      expectation: lead.forecast
+        ? `${eventTitle(lead)}: beklenti <b>${trValue(lead.forecast)}</b>${lead.previous ? `, önceki ${trValue(lead.previous)}` : ''}.`
+        : '',
+      // Plain-text versions for alerts
+      titleText: lead.titleTr ?? lead.title,
+      expectationText: lead.forecast ? `Beklenti ${lead.forecast}${lead.previous ? `, önceki ${lead.previous}` : ''}` : '',
     };
   }
 
-  function headlinesFor(code, headlines) {
-    return headlines
-      .filter((h) => ASSET_PATTERNS[code].test(h.title))
-      .slice(0, 4)
-      .map((h) => ({ date: `${formatDay(h.published)} ${formatTime(h.published)}`, title: escapeHtml(h.title), body: '', url: safeUrl(h.url), source: escapeHtml(h.source), lang: 'en' }));
+  const toHeadline = (h) => ({
+    date: `${formatDay(h.published)} ${formatTime(h.published)}`,
+    title: escapeHtml(h.title),
+    url: safeUrl(h.url),
+    source: escapeHtml(h.source),
+    assets: Array.isArray(h.assets) ? h.assets : [],
+    topics: Array.isArray(h.topics) ? h.topics : [],
+  });
+
+  // Each card leads with a different headline.
+  function buildTopics(topics, headlines) {
+    const used = new Set();
+    return topics.slice(0, 4).map((t) => {
+      const items = headlines.filter((h) => h.topics.includes(t.id));
+      const lead = items.find((h) => !used.has(h.url)) ?? null;
+      if (lead) used.add(lead.url);
+      return {
+        label: escapeHtml(t.label),
+        count: Number(t.count) || items.length,
+        lead,
+        sources: [...new Set(items.map((h) => h.source))].slice(0, 4).join(', '),
+      };
+    });
   }
 
-  function normalizeLive(news, calendar, fallback) {
-    const now = Date.now();
-    const digest = news.digest;
-    const assetCodes = Object.keys(ASSET_PATTERNS);
-
-    const newsByAsset = {};
-    const outlookByAsset = {};
-    for (const code of assetCodes) {
-      const d = digest?.assets?.[code];
-      newsByAsset[code] = d?.news?.length
-        ? d.news.map((n) => ({ date: `${formatDay(n.published)} ${formatTime(n.published)}`, title: escapeHtml(n.title), body: escapeHtml(n.body), url: safeUrl(n.url), source: escapeHtml(n.source), lang: 'tr' }))
-        : headlinesFor(code, news.headlines ?? []);
-      outlookByAsset[code] = d?.outlook?.length ? d.outlook.map(escapeHtml) : fallback.OUTLOOK[code];
-    }
-
-    const themes = digest?.themes?.length
-      ? digest.themes.map((t) => ({ title: escapeHtml(t.title), figure: escapeHtml(t.figure), tone: t.tone, body: escapeHtml(t.body), source: escapeHtml(t.sources.join(', ')) }))
-      : fallback.THEMES;
-
-    return {
-      live: true,
-      hasDigest: Boolean(digest),
-      updatedAt: news.generatedAt,
-      digestAt: news.digestAt,
-      keyEvent: buildKeyEvent(calendar.events, now, digest?.keyEventNote) ?? fallback.KEY_EVENT,
-      calendar: buildCalendar(calendar.events, now),
-      themes,
-      news: newsByAsset,
-      outlook: outlookByAsset,
-    };
-  }
-
-  function normalizeFallback(fallback) {
-    return {
-      live: false,
-      hasDigest: true,
-      updatedAt: null,
-      digestAt: null,
-      asOf: fallback.AS_OF,
-      keyEvent: fallback.KEY_EVENT,
-      calendar: fallback.CALENDAR.map((c) => ({ ...c, past: false })),
-      themes: fallback.THEMES,
-      news: fallback.NEWS,
-      outlook: fallback.OUTLOOK,
-    };
-  }
-
-  async function load(fallback) {
+  async function load() {
     try {
       const [news, calendar] = await Promise.all([fetchJson('news.json'), fetchJson('calendar.json')]);
-      return normalizeLive(news, calendar, fallback);
+      const now = Date.now();
+      const events = Array.isArray(calendar.events) ? calendar.events : [];
+      const headlines = (Array.isArray(news.headlines) ? news.headlines : []).map(toHeadline);
+      return {
+        live: true,
+        updatedAt: news.generatedAt,
+        keyEvent: buildKeyEvent(events, now),
+        upcomingEvents: events.filter((e) => e.time > now && e.impact === 'high'),
+        calendar: buildCalendar(events, now),
+        topics: buildTopics(Array.isArray(news.topics) ? news.topics : [], headlines),
+        headlines,
+      };
     } catch (err) {
-      console.warn('Editorial feed unavailable, using fallback', err);
-      return normalizeFallback(fallback);
+      console.warn('Editorial feed unavailable', err);
+      return empty();
     }
   }
 
-  global.Editorial = { load, normalizeFallback };
+  function empty() {
+    return { live: false, updatedAt: null, keyEvent: null, upcomingEvents: [], calendar: [], topics: [], headlines: [] };
+  }
+
+  const headlinesFor = (feed, code, n = 4) => feed.headlines.filter((h) => h.assets.includes(code)).slice(0, n);
+
+  global.Editorial = { load, empty, headlinesFor, formatValue: trValue };
 })(globalThis);

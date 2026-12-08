@@ -5,5 +5,5 @@
 Thumbs.db
 *.swp
 
-# Node
-node_modules/
+# Local tooling
+.claude/
