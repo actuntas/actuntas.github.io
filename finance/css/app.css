@@ -170,8 +170,8 @@ a { color: inherit; }
 /* Chart + levels */
 .chart-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
 .chart { position: relative; padding: 12px 4px 6px 12px; }
-.chart canvas { display: block; width: 100%; height: 440px; }
-.chart__legend { display: flex; gap: 16px; padding: 0 20px 12px; font-size: 11.5px; color: var(--text-2); }
+.chart canvas { display: block; width: 100%; height: 540px; }
+.chart__legend { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 0 20px 12px; font-size: 11.5px; color: var(--text-2); }
 .chart__legend i { display: inline-block; width: 14px; height: 2px; margin-right: 6px; vertical-align: 3px; }
 .chart__legend i.is-dashed { height: 0; border-top: 2px dashed; }
 .tooltip {
@@ -276,6 +276,6 @@ a { color: inherit; }
   .container { padding: 0 16px 40px; }
   .themes, .setups, .stats { grid-template-columns: 1fr; }
   .status { display: none; }
-  .chart canvas { height: 320px; }
+  .chart canvas { height: 420px; }
   .calendar__row { grid-template-columns: 1fr; }
 }

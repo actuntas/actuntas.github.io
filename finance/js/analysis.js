@@ -273,6 +273,109 @@
       .sort((x, y) => (y.withTrend - x.withTrend) || (y.rewardRisk - x.rewardRisk));
   }
 
+  // --- RSI divergence ---
+
+  const DIVERGENCE = {
+    daily: { wing: 3, minGap: 5, maxGap: 60, recentBars: 5, horizons: [5, 10, 20] },
+    intraday: { wing: 4, minGap: 6, maxGap: 90, recentBars: 6, horizons: [6, 18, 42] },
+    minRsiDiff: 2,
+  };
+
+  // Regular: price makes a new extreme, RSI does not (reversal).
+  // Hidden: price holds, RSI overshoots (trend continuation).
+  // A pivot is confirmed `wing` bars later; `at` is that confirmation bar (no lookahead).
+  function divergences(candles, timeframe = 'daily') {
+    const cfg = DIVERGENCE[timeframe];
+    const rsiValues = rsi(candles.map((c) => c.close), 14);
+    const lows = [], highs = [];
+    for (let i = cfg.wing; i < candles.length - cfg.wing; i++) {
+      if (rsiValues[i] == null) continue;
+      let isLow = true, isHigh = true;
+      for (let k = i - cfg.wing; k <= i + cfg.wing; k++) {
+        if (candles[k].low < candles[i].low) isLow = false;
+        if (candles[k].high > candles[i].high) isHigh = false;
+      }
+      if (isLow) lows.push(i);
+      if (isHigh) highs.push(i);
+    }
+
+    const out = [];
+    const scan = (pivots, isLowSide) => {
+      for (let k = 1; k < pivots.length; k++) {
+        const b = pivots[k];
+        // Pair with the most recent earlier pivot that is far enough away
+        let a = -1;
+        for (let j = k - 1; j >= 0; j--) {
+          const gap = b - pivots[j];
+          if (gap > cfg.maxGap) break;
+          if (gap >= cfg.minGap) { a = pivots[j]; break; }
+        }
+        if (a < 0) continue;
+
+        const pa = isLowSide ? candles[a].low : candles[a].high;
+        const pb = isLowSide ? candles[b].low : candles[b].high;
+        const ra = rsiValues[a], rb = rsiValues[b];
+        const d = DIVERGENCE.minRsiDiff;
+        let type = null;
+        if (isLowSide) {
+          if (pb < pa && rb > ra + d && ra < 40) type = 'bullish';
+          else if (pb > pa && rb < ra - d && rb < 50) type = 'hiddenBullish';
+        } else {
+          if (pb > pa && rb < ra - d && ra > 60) type = 'bearish';
+          else if (pb < pa && rb > ra + d && rb > 50) type = 'hiddenBearish';
+        }
+        if (type) {
+          out.push({
+            type, a, b, at: b + cfg.wing,
+            timeA: candles[a].time, timeB: candles[b].time,
+            priceA: pa, priceB: pb, rsiA: ra, rsiB: rb,
+          });
+        }
+      }
+    };
+    scan(lows, true);
+    scan(highs, false);
+    return out.sort((x, y) => x.at - y.at);
+  }
+
+  // Divergences confirmed within the last `recentBars` bars.
+  function activeDivergences(candles, timeframe = 'daily') {
+    const cfg = DIVERGENCE[timeframe];
+    return divergences(candles, timeframe).filter((s) => s.at >= candles.length - 1 - cfg.recentBars && s.at <= candles.length - 1);
+  }
+
+  // Forward returns after each signal versus the unconditional average.
+  function divergenceOutcomes(candles, timeframe = 'daily') {
+    const cfg = DIVERGENCE[timeframe];
+    const forward = (i, h) => (i + h < candles.length ? (candles[i + h].close / candles[i].close - 1) * 100 : null);
+    const baseline = cfg.horizons.map((h) => {
+      const v = candles.map((_, i) => forward(i, h)).filter((x) => x != null);
+      return v.reduce((s, x) => s + x, 0) / (v.length || 1);
+    });
+    return divergences(candles, timeframe)
+      .filter((s) => s.at < candles.length)
+      .map((s) => ({ type: s.type, returns: cfg.horizons.map((h) => forward(s.at, h)), baseline }));
+  }
+
+  // Pool outcomes (optionally across assets) into per-type stats.
+  function summarizeOutcomes(outcomes, horizonCount = 3) {
+    const types = ['bullish', 'bearish', 'hiddenBullish', 'hiddenBearish'];
+    return Object.fromEntries(types.map((type) => {
+      const list = outcomes.filter((o) => o.type === type);
+      const horizons = Array.from({ length: horizonCount }, (_, h) => {
+        const rows = list.filter((o) => o.returns[h] != null);
+        const n = rows.length;
+        return {
+          n,
+          meanReturn: n ? rows.reduce((s, o) => s + o.returns[h], 0) / n : null,
+          excess: n ? rows.reduce((s, o) => s + o.returns[h] - o.baseline[h], 0) / n : null,
+          upRate: n ? rows.filter((o) => o.returns[h] > 0).length / n : null,
+        };
+      });
+      return [type, { count: list.length, horizons }];
+    }));
+  }
+
   // --- Backtest ---
 
   const BACKTEST = {
@@ -373,10 +476,11 @@
     return { daily: toCandles(daily), intraday: toCandles(intraday) };
   }
 
-  async function loadDailyHistory(symbol, market, limit = 1000) {
+  async function loadHistory(symbol, market, interval, limit = 1000) {
     const base = market === 'spot' ? `${SPOT_API}/klines` : `${FUTURES_API}/fapi/v1/klines`;
-    return toCandles(await fetchJson(`${base}?symbol=${symbol}&interval=1d&limit=${limit}`));
+    return toCandles(await fetchJson(`${base}?symbol=${symbol}&interval=${interval}&limit=${limit}`));
   }
+  const loadDailyHistory = (symbol, market, limit = 1000) => loadHistory(symbol, market, '1d', limit);
 
   async function loadTicker24h(symbol, market) {
     const url = market === 'spot'
@@ -409,6 +513,7 @@
   global.Analysis = {
     sma, ema, rsi, atr,
     analyze, trendLabel, setups, backtest,
-    loadCandles, loadDailyHistory, loadTicker24h, loadDerivatives,
+    DIVERGENCE, divergences, activeDivergences, divergenceOutcomes, summarizeOutcomes,
+    loadCandles, loadHistory, loadDailyHistory, loadTicker24h, loadDerivatives,
   };
 })(globalThis);

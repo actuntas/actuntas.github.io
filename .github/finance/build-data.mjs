@@ -30,6 +30,7 @@ const ASSETS = {
   ETH: /\b(ether|ethereum|eth)\b/i,
   SOL: /\b(solana|sol)\b/i,
   XRP: /\b(xrp|ripple)\b/i,
+  AVAX: /\b(avalanche|avax)\b/i,
   XAUT: /\b(gold|bullion|xaut)\b/i,
   XAG: /\bsilver\b/i,
 };

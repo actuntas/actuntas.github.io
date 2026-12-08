@@ -62,7 +62,7 @@
         <thead>
           <tr>
             <th scope="col">Varlık</th><th scope="col">Fiyat</th><th scope="col">24s</th><th scope="col">7g</th><th scope="col">30g</th>
-            <th scope="col">Trend</th><th scope="col">RSI (G)</th><th scope="col">Fonlama</th>
+            <th scope="col">Trend</th><th scope="col">RSI (G)</th><th scope="col">RSI uyumsuzluğu</th><th scope="col">Fonlama</th>
             <th scope="col">Güçlü direnç</th><th scope="col">Güçlü destek</th>
           </tr>
         </thead>
@@ -92,6 +92,10 @@
           <span><i style="background:var(--series-2)"></i>SMA50</span>
           <span><i class="is-dashed" style="border-color:var(--down)"></i>Direnç</span>
           <span><i class="is-dashed" style="border-color:var(--up)"></i>Destek</span>
+          <span><i style="background:#9887ef"></i>RSI</span>
+          <span><i style="background:var(--up)"></i>Boğa uyumsuzluğu</span>
+          <span><i style="background:var(--down)"></i>Ayı uyumsuzluğu</span>
+          <span><i class="is-dashed" style="border-color:var(--text-2)"></i>Gizli (trend yönünde)</span>
         </div>
       </div>
       <div class="card levels" id="levels"><div class="placeholder">Seviyeler hesaplanıyor…</div></div>
@@ -131,6 +135,20 @@
       <p class="table-note">Günlük mumlarla ileriye dönük test: her gün yalnızca o güne kadarki veriyle seviyeler ve senaryolar yeniden hesaplanır. Giriş emri 3 gün geçerlidir; stop ve ilk hedef aynı mumda görülürse işlem zarar sayılır; 20 günde sonuçlanmayan işlem kapanış fiyatından kapatılır. Fitil ve RSI teyit koşulları modellenmemiştir. Filtreli: trend yönünde ve R/R ≥ 1,2 olanlar. R: riske edilen tutarın katı.</p>
     </section>
 
+    <h2 class="section-title">RSI uyumsuzluğu: geçmişte ne oldu? <small id="divergence-scope"></small></h2>
+    <section class="card table-scroll">
+      <table class="overview num">
+        <thead>
+          <tr>
+            <th scope="col">Sinyal</th><th scope="col">Zaman dilimi</th><th scope="col">Sinyal sayısı</th>
+            <th scope="col">Kısa vade</th><th scope="col">Orta vade</th><th scope="col">Uzun vade</th><th scope="col">Değerlendirme</th>
+          </tr>
+        </thead>
+        <tbody id="divergence-stats"><tr><td colspan="7" class="subtle">Geçmiş veriler yükleniyor…</td></tr></tbody>
+      </table>
+      <p class="table-note">Hücreler: sinyalden sonraki getirinin aynı dönemdeki ortalama getiriden farkı · sinyallerin yükselişle sonuçlanma oranı. Kısa, orta ve uzun vade günlükte 5, 10 ve 20 gün; 4 saatlikte 1 gün, 3 gün ve 1 hafta. Klasik uyumsuzluk dönüş, gizli uyumsuzluk trendin devamı sinyali sayılır; klasik boğa için ilk dipte RSI 40'ın altında, klasik ayı için ilk tepede 60'ın üstünde olmalıdır. Dip ve tepe ancak sağında 3 (4 saatlikte 4) mum oluşunca kesinleşir; sinyal o mumda sayılır, ileriye bakılmaz. Değerlendirme orta vadeye göre yapılır, en az 15 sinyal gerekir.</p>
+    </section>
+
     <h2 class="section-title">Haberler ve beklentiler</h2>
     <section class="news-layout">
       <div class="card panel"><h3>Öne çıkan başlıklar <small class="subtle">kaynak dilinde</small></h3><div id="news"></div></div>
@@ -139,7 +157,7 @@
 
     <footer class="footer">
       <p><b>Yatırım tavsiyesi değildir.</b> Senaryolar fiyat verisine sabit kurallar uygulanarak üretilir ve kişisel risk profilini dikkate almaz.</p>
-      <p>Fiyat, gösterge ve vadeli piyasa verileri Binance’ten canlı alınır (spot: BTC, ETH, SOL, XRP, XAUT; vadeli: XAG). Seviyeler beş dakikada bir yeniden hesaplanır. <span id="feed-status"></span></p>
+      <p>Fiyat, gösterge ve vadeli piyasa verileri Binance’ten canlı alınır (spot: BTC, ETH, SOL, XRP, AVAX, XAUT; vadeli: XAG). Seviyeler beş dakikada bir yeniden hesaplanır. <span id="feed-status"></span></p>
       <p>Başlıklar Cointelegraph, The Block, Decrypt, CoinDesk, Investing.com, MarketWatch, FXEmpire ve Federal Reserve akışlarından saatlik toplanır; konu ve önem puanına göre sıralanır, benzer haberler birleştirilir. Ekonomik takvim ABD verilerini kapsar. Beklentiler bölümü sayfadaki canlı verilerden üretilir.</p>
       <p>Yöntem: günlük ve 4 saatlik salınım noktaları, günlük ve haftalık klasik pivotlar, SMA20/50/200, 90 günlük salınımın Fibonacci seviyeleri ve 52 haftalık uçlar 0,3 ATR içinde birleştirilir; güç, çakışan kaynakların ağırlıklı toplamıdır. Senaryolarda yalnızca güçlü seviyeler tetikleyici olarak kullanılır; risk/ödül ilk hedefe göre hesaplanır.</p>
     </footer>

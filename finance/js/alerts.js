@@ -1,5 +1,5 @@
 // Alert engine: detects level approaches/breaks, sharp moves, liquidation spikes,
-// funding flips, RSI extremes, order book walls and upcoming macro events.
+// funding flips, RSI extremes and divergences, order book walls and upcoming macro events.
 (function (global) {
   'use strict';
 
@@ -28,7 +28,16 @@
     rsi: 12 * 3600000,
     wall: 6 * 3600000,
     event: 24 * 3600000,
+    divergence: 3 * 24 * 3600000,
   };
+
+  const DIVERGENCE_LABEL = {
+    bullish: 'boğa uyumsuzluğu',
+    bearish: 'ayı uyumsuzluğu',
+    hiddenBullish: 'gizli boğa uyumsuzluğu',
+    hiddenBearish: 'gizli ayı uyumsuzluğu',
+  };
+  const TIMEFRAME_LABEL = { daily: 'Günlük', intraday: '4 saatlik' };
 
   function loadStore() {
     try {
@@ -147,6 +156,14 @@
         });
       }
       s.rsiZone = zone;
+
+      for (const d of entry.activeDivergences ?? []) {
+        fire('divergence', `${asset.symbol}:${d.timeframe}:${d.type}:${d.timeB}`, {
+          symbol: asset.symbol, code: asset.code, severity: 'medium',
+          title: `${asset.code} ${TIMEFRAME_LABEL[d.timeframe].toLocaleLowerCase('tr-TR')} grafikte ${DIVERGENCE_LABEL[d.type]}`,
+          body: `Fiyat ${format.price(d.priceA, asset.decimals)} → ${format.price(d.priceB, asset.decimals)}, RSI ${format.num(d.rsiA, 1)} → ${format.num(d.rsiB, 1)}. Tek başına yön sinyali değildir; geçmiş başarı oranı panelde.`,
+        });
+      }
     }
 
     function onLiquidations(entry, feed) {

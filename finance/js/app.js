@@ -7,6 +7,7 @@
     { symbol: 'ETHUSDT', code: 'ETH', name: 'Ethereum', market: 'spot', decimals: 2 },
     { symbol: 'SOLUSDT', code: 'SOL', name: 'Solana', market: 'spot', decimals: 2 },
     { symbol: 'XRPUSDT', code: 'XRP', name: 'XRP', market: 'spot', decimals: 4 },
+    { symbol: 'AVAXUSDT', code: 'AVAX', name: 'Avalanche', market: 'spot', decimals: 3 },
     { symbol: 'XAUTUSDT', code: 'XAUT', name: 'Tether Gold', note: '1 ons altın', market: 'spot', decimals: 1 },
     { symbol: 'XAGUSDT', code: 'XAG', name: 'Gümüş', note: 'vadeli', market: 'futures', decimals: 3 },
   ];
@@ -21,7 +22,7 @@
   const CHART_BARS = { daily: 150, intraday: 180 };
   const COLORS = {
     up: '#16c784', down: '#ea3943', text: '#e8eaee', axis: '#6b7280', grid: '#1a1f26', bg: '#0a0c0f',
-    sma20: '#338ced', sma50: '#e76624',
+    sma20: '#338ced', sma50: '#e76624', rsi: '#9887ef',
   };
 
   const SETUP_COPY = {
@@ -246,6 +247,7 @@
         entry.change24h ??= ticker.changePct;
         entry.analysis = Analysis.analyze(candles.daily, candles.intraday, entry.livePrice);
         entry.setups = Analysis.setups(entry.analysis);
+        detectDivergences(entry);
         updateTicker(entry, null);
         alerts.onRefresh(entry);
       } catch (err) {
@@ -256,6 +258,7 @@
     renderDetail();
     refreshRatios();
     if (!state.assets.get(state.selected).walls) refreshDepth();
+    loadAllHistories();
   }
 
   // --- Overview ---
@@ -279,7 +282,7 @@
       const { asset, analysis: a, derivatives: d } = entry;
       const selected = asset.symbol === state.selected ? 'is-selected' : '';
       const label = `<b>${asset.code}</b> <span class="subtle">${asset.name}</span>`;
-      if (!a) return `<tr data-symbol="${asset.symbol}" class="${selected}"><td>${label}</td><td colspan="9" class="subtle">Yükleniyor…</td></tr>`;
+      if (!a) return `<tr data-symbol="${asset.symbol}" class="${selected}"><td>${label}</td><td colspan="10" class="subtle">Yükleniyor…</td></tr>`;
 
       const price = priceOf(entry);
       const change = (days) => (price / a.closes[a.closes.length - 1 - days] - 1) * 100;
@@ -293,6 +296,7 @@
         <td class="${tone(change(30))}">${fmtPct(change(30), 1)}</td>
         <td>${trendCell(a.trendScore)}</td>
         <td>${rsiCell(a.rsiDaily)}</td>
+        <td>${divergenceBadges(entry.activeDivergences)}</td>
         <td class="${tone(d?.fundingPct)}">${fmtPct(d?.fundingPct, 4)}</td>
         <td>${levelCell(strongest(a.resistance))}</td>
         <td>${levelCell(strongest(a.support))}</td>
@@ -432,6 +436,13 @@
     if (a.rsiDaily < 30 && a.rsiIntraday > 40) {
       technical.push(signal('neutral', 'Günlük RSI aşırı satımda, 4s RSI toparlanmış: <b>kısa vadeli tepki</b> zemini; trend dönüşü teyidi değil'));
     }
+    const active = entry.activeDivergences ?? [];
+    for (const d of active) {
+      const c = DIVERGENCE_COPY[d.type];
+      technical.push(signal(c.side === 'bull' ? 'bull' : 'bear',
+        `<b>${TIMEFRAME_COPY[d.timeframe].long} ${c.label.toLocaleLowerCase(LOCALE)}</b>: ${c.shape} (fiyat ${fmt(d.priceA, asset.decimals)} → ${fmt(d.priceB, asset.decimals)}, RSI ${fmt(d.rsiA, 1)} → ${fmt(d.rsiB, 1)}). <span class="subtle">${divergenceHistoryNote(d)}</span>`));
+    }
+    if (!active.length) technical.push(signal('neutral', 'Aktif RSI uyumsuzluğu yok <span class="subtle">(günlükte son 5, 4 saatlikte son 6 mum)</span>'));
     $('signals-technical').innerHTML = technical.join('');
 
     // Derivatives table
@@ -735,10 +746,98 @@
     $('toasts').addEventListener('click', (e) => { jump(e); e.target.closest('.toast')?.remove(); });
 
     const r = alerts.rules;
-    $('alerts-rules').textContent = `Alarmlar otomatik üretilir: güçlü seviyeye ${fmt(r.approachAtr, 2)} ATR yaklaşma, ${fmt(r.breakAtr, 2)} ATR ötesine kırılım, 15 dakikada ${fmt(r.sharpMoveAtr, 2)} ATR üzeri hareket, 5 dakikada açık pozisyonun %${fmt(r.liquidationOiShare * 100, 2)}'ini (en az ${fmtUsd(r.liquidationMinUsd)}) aşan likidasyon, fonlama yön değişimi, günlük RSI'ın aşırı bölgeye girişi, güçlü seviyede emir duvarı ve yüksek etkili makro veriden 15 dakika önce. Her kural için tekrar süresi vardır. Alarmlar sayfa açıkken çalışır; masaüstü bildirimi sekme arka plandayken gönderilir.`;
+    $('alerts-rules').textContent = `Alarmlar otomatik üretilir: güçlü seviyeye ${fmt(r.approachAtr, 2)} ATR yaklaşma, ${fmt(r.breakAtr, 2)} ATR ötesine kırılım, 15 dakikada ${fmt(r.sharpMoveAtr, 2)} ATR üzeri hareket, 5 dakikada açık pozisyonun %${fmt(r.liquidationOiShare * 100, 2)}'ini (en az ${fmtUsd(r.liquidationMinUsd)}) aşan likidasyon, fonlama yön değişimi, günlük RSI'ın aşırı bölgeye girişi, güçlü seviyede emir duvarı, yeni RSI uyumsuzluğu ve yüksek etkili makro veriden 15 dakika önce. Her kural için tekrar süresi vardır. Alarmlar sayfa açıkken çalışır; masaüstü bildirimi sekme arka plandayken gönderilir.`;
 
     state.onLiquidation = (symbol) => alerts.onLiquidations(state.assets.get(symbol), state.liquidations);
     state.onWalls = (entry) => alerts.onWalls(entry, wallNear);
+  }
+
+  // --- RSI divergence ---
+
+  const DIVERGENCE_COPY = {
+    bullish: { label: 'Boğa uyumsuzluğu', short: 'Boğa', side: 'bull', expectUp: true, shape: 'fiyat daha düşük dip, RSI daha yüksek dip' },
+    bearish: { label: 'Ayı uyumsuzluğu', short: 'Ayı', side: 'bear', expectUp: false, shape: 'fiyat daha yüksek tepe, RSI daha düşük tepe' },
+    hiddenBullish: { label: 'Gizli boğa uyumsuzluğu', short: 'Gizli boğa', side: 'bull', expectUp: true, shape: 'fiyat daha yüksek dip, RSI daha düşük dip' },
+    hiddenBearish: { label: 'Gizli ayı uyumsuzluğu', short: 'Gizli ayı', side: 'bear', expectUp: false, shape: 'fiyat daha düşük tepe, RSI daha yüksek tepe' },
+  };
+  const TIMEFRAME_COPY = {
+    daily: { short: 'G', long: 'Günlük', horizons: ['5 gün', '10 gün', '20 gün'] },
+    intraday: { short: '4s', long: '4 saatlik', horizons: ['1 gün', '3 gün', '1 hafta'] },
+  };
+  const MIN_DIVERGENCE_SAMPLE = 15;
+
+  function detectDivergences(entry) {
+    const { daily, intraday } = entry.candles;
+    entry.divergences = {
+      daily: Analysis.divergences(daily, 'daily'),
+      intraday: Analysis.divergences(intraday, 'intraday'),
+    };
+    const active = (list, length, tf) => list
+      .filter((d) => d.at >= length - 1 - Analysis.DIVERGENCE[tf].recentBars && d.at <= length - 1)
+      .map((d) => ({ ...d, timeframe: tf }));
+    entry.activeDivergences = [
+      ...active(entry.divergences.daily, daily.length, 'daily'),
+      ...active(entry.divergences.intraday, intraday.length, 'intraday'),
+    ];
+  }
+
+  function divergenceBadges(list) {
+    if (!list?.length) return '<span class="subtle">—</span>';
+    return list.map((d) => {
+      const c = DIVERGENCE_COPY[d.type];
+      return `<span class="badge badge--${c.side === 'bull' ? 'positive' : 'high'}">${c.side === 'bull' ? '▲' : '▼'} ${c.short} · ${TIMEFRAME_COPY[d.timeframe].short}</span>`;
+    }).join(' ');
+  }
+
+  function computeDivergenceStats() {
+    const entries = [...state.assets.values()].filter((e) => e.divergenceOutcomes);
+    if (!entries.length) return;
+    state.divergenceStats = {
+      assets: entries.length,
+      daily: Analysis.summarizeOutcomes(entries.flatMap((e) => e.divergenceOutcomes.daily)),
+      intraday: Analysis.summarizeOutcomes(entries.flatMap((e) => e.divergenceOutcomes.intraday)),
+    };
+  }
+
+  // Direction-adjusted verdict on the middle horizon.
+  function divergenceVerdict(type, stats) {
+    const mid = stats?.horizons[1];
+    if (!mid || mid.n < MIN_DIVERGENCE_SAMPLE) return { label: 'Yetersiz örnek', cls: 'context' };
+    const edge = DIVERGENCE_COPY[type].expectUp ? mid.excess : -mid.excess;
+    if (edge >= 0.5) return { label: 'Beklenen yönde', cls: 'positive' };
+    if (edge <= -0.5) return { label: 'Beklentinin tersine', cls: 'high' };
+    return { label: 'Belirgin etki yok', cls: 'context' };
+  }
+
+  function divergenceHistoryNote(d) {
+    const stats = state.divergenceStats?.[d.timeframe]?.[d.type];
+    const mid = stats?.horizons[1];
+    if (!mid || !mid.n) return 'Geçmiş istatistik yükleniyor.';
+    const horizon = TIMEFRAME_COPY[d.timeframe].horizons[1];
+    return `Geçmişte (${state.divergenceStats.assets} varlık, ${mid.n} sinyal) bu sinyalden ${horizon} sonra fiyat %${fmt(mid.upRate * 100, 0)} oranında yükseldi; ortalamaya göre fark ${fmtPct(mid.excess, 1)}. Değerlendirme: ${divergenceVerdict(d.type, stats).label.toLocaleLowerCase(LOCALE)}.`;
+  }
+
+  function renderDivergenceStats() {
+    const st = state.divergenceStats;
+    if (!st) return;
+    $('divergence-scope').textContent = `${st.assets} varlık toplamı · günlük 1000 gün, 4 saatlik 1000 mum`;
+    const cell = (h) => (h.n ? `<span class="${tone(h.excess)}">${fmtPct(h.excess, 1)}</span> <span class="subtle">· %${fmt(h.upRate * 100, 0)}↑</span>` : '—');
+    const rows = [];
+    for (const tf of ['daily', 'intraday']) {
+      for (const type of Object.keys(DIVERGENCE_COPY)) {
+        const s = st[tf][type];
+        const v = divergenceVerdict(type, s);
+        const c = DIVERGENCE_COPY[type];
+        rows.push(`<tr>
+          <td><span class="${c.side === 'bull' ? 'up' : 'down'}">${c.side === 'bull' ? '▲' : '▼'}</span> ${c.label}</td>
+          <td>${TIMEFRAME_COPY[tf].long}</td>
+          <td>${s.count}</td>
+          ${s.horizons.map((h, i) => `<td title="${TIMEFRAME_COPY[tf].horizons[i]}">${cell(h)}</td>`).join('')}
+          <td><span class="badge badge--${v.cls}">${v.label}</span></td>
+        </tr>`);
+      }
+    }
+    $('divergence-stats').innerHTML = rows.join('');
   }
 
   // --- Backtest ---
@@ -753,21 +852,47 @@
     return { label: 'Nötr', cls: 'context' };
   }
 
-  function ensureBacktest(entry) {
-    if (entry.backtest && Date.now() - entry.backtestAt < BACKTEST_TTL_MS) return Promise.resolve();
-    entry.backtestPending ??= Analysis.loadDailyHistory(entry.asset.symbol, entry.asset.market)
-      .then((daily) => {
+  // 1000 daily + 1000 4h candles per asset: feeds the setup backtest and divergence stats.
+  function ensureHistory(entry) {
+    if (entry.history && Date.now() - entry.historyAt < BACKTEST_TTL_MS) return Promise.resolve();
+    const { symbol, market } = entry.asset;
+    entry.historyPending ??= Promise.all([Analysis.loadHistory(symbol, market, '1d'), Analysis.loadHistory(symbol, market, '4h')])
+      .then(([daily, intraday]) => {
+        entry.history = { daily, intraday };
+        entry.historyAt = Date.now();
         entry.backtest = Analysis.backtest(daily);
-        entry.backtestAt = Date.now();
+        entry.divergenceOutcomes = {
+          daily: Analysis.divergenceOutcomes(daily, 'daily'),
+          intraday: Analysis.divergenceOutcomes(intraday, 'intraday'),
+        };
       })
-      .catch((err) => console.error(`Backtest failed for ${entry.asset.symbol}`, err))
-      .finally(() => { entry.backtestPending = null; });
-    return entry.backtestPending;
+      .catch((err) => console.error(`History failed for ${symbol}`, err))
+      .finally(() => { entry.historyPending = null; });
+    return entry.historyPending;
+  }
+
+  // Sequential background load so pooled divergence stats cover all assets.
+  let historiesLoading = false;
+  async function loadAllHistories() {
+    if (historiesLoading) return;
+    historiesLoading = true;
+    try {
+      for (const entry of state.assets.values()) {
+        await ensureHistory(entry);
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      computeDivergenceStats();
+      renderDivergenceStats();
+      renderSignals();
+      renderOutlook();
+    } finally {
+      historiesLoading = false;
+    }
   }
 
   async function updateBacktest() {
     const entry = state.assets.get(state.selected);
-    await ensureBacktest(entry);
+    await ensureHistory(entry);
     if (entry.asset.symbol !== state.selected) return;
     renderBacktest();
     renderSetups();
@@ -901,6 +1026,13 @@
       if (asset.code === 'ETH' && eb) out.push(`<b>Göreli güç:</b> ETH/BTC 30 günde ${fmtPct(eb.change30d, 1)}, 1 yıllık aralığın %${fmt(eb.percentile * 100, 0)}'inde.`);
     }
 
+    for (const dv of entry.activeDivergences ?? []) {
+      const stats = state.divergenceStats?.[dv.timeframe]?.[dv.type];
+      const mid = stats?.horizons[1];
+      const hist = mid?.n ? ` Geçmişte bu sinyalden ${TIMEFRAME_COPY[dv.timeframe].horizons[1]} sonra yükselme oranı %${fmt(mid.upRate * 100, 0)} (${mid.n} sinyal); tek başına yön göstergesi olarak güvenilir değil.` : '';
+      out.push(`<b>RSI uyumsuzluğu:</b> ${TIMEFRAME_COPY[dv.timeframe].long.toLocaleLowerCase(LOCALE)} grafikte ${DIVERGENCE_COPY[dv.type].label.toLocaleLowerCase(LOCALE)} aktif.${hist}`);
+    }
+
     const next = state.editorial.upcomingEvents.find((e) => e.time - Date.now() < 7 * 86400000);
     if (next) {
       const when = new Date(next.time).toLocaleString(LOCALE, { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -962,8 +1094,11 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    const axisWidth = 78, axisHeight = 22, top = 8;
-    const plotW = width - axisWidth, plotH = height - axisHeight - top;
+    const axisWidth = 78, axisHeight = 22, top = 8, rsiGap = 14;
+    const plotW = width - axisWidth;
+    const rsiH = Math.round((height - axisHeight - top) * 0.22);
+    const plotH = height - axisHeight - top - rsiH - rsiGap;
+    const rsiTop = top + plotH + rsiGap;
 
     // Y range: candles plus the two nearest levels on each side (within 25%)
     let lo = Math.min(...bars.map((c) => c.low));
@@ -1060,6 +1195,64 @@
     drawLine(sma20, COLORS.sma20);
     drawLine(sma50, COLORS.sma50);
 
+    // RSI pane
+    const rsiValues = Analysis.rsi(closes, 14).slice(-count);
+    const ry = (v) => rsiTop + (100 - v) / 100 * rsiH;
+    ctx.fillStyle = 'rgba(154,161,173,.05)';
+    ctx.fillRect(0, ry(70), plotW, ry(30) - ry(70));
+    ctx.font = `10.5px ${FONT}`;
+    ctx.textBaseline = 'middle';
+    for (const level of [30, 50, 70]) {
+      const yy = Math.round(ry(level)) + 0.5;
+      ctx.save();
+      ctx.strokeStyle = COLORS.grid;
+      ctx.setLineDash(level === 50 ? [2, 4] : []);
+      ctx.beginPath();
+      ctx.moveTo(0, yy);
+      ctx.lineTo(plotW, yy);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = COLORS.axis;
+      ctx.fillText(String(level), plotW + 8, yy);
+    }
+    ctx.fillText('RSI 14', 6, rsiTop + 8);
+    ctx.strokeStyle = COLORS.rsi;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    let rsiStarted = false;
+    rsiValues.forEach((v, i) => {
+      if (v == null) return;
+      if (rsiStarted) ctx.lineTo(x(i), ry(v));
+      else { ctx.moveTo(x(i), ry(v)); rsiStarted = true; }
+    });
+    ctx.stroke();
+
+    // RSI divergences: matching segments on price and RSI
+    const offset = series.length - bars.length;
+    const divergences = (isDaily ? entry.divergences?.daily : entry.divergences?.intraday) ?? [];
+    for (const d of divergences) {
+      const ia = d.a - offset, ib = d.b - offset;
+      if (ia < 0) continue;
+      const color = d.type.toLowerCase().includes('bullish') ? COLORS.up : COLORS.down;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 2;
+      if (d.type.startsWith('hidden')) ctx.setLineDash([5, 4]);
+      for (const [y1, y2] of [[y(d.priceA), y(d.priceB)], [ry(d.rsiA), ry(d.rsiB)]]) {
+        ctx.beginPath();
+        ctx.moveTo(x(ia), y1);
+        ctx.lineTo(x(ib), y2);
+        ctx.stroke();
+        for (const [px, py2] of [[x(ia), y1], [x(ib), y2]]) {
+          ctx.beginPath();
+          ctx.arc(px, py2, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
     // Current price line
     const py = Math.round(y(price)) + 0.5;
     ctx.save();
@@ -1077,7 +1270,7 @@
       ctx.strokeStyle = 'rgba(232,234,238,.25)';
       ctx.beginPath();
       ctx.moveTo(x(hoverIndex), top);
-      ctx.lineTo(x(hoverIndex), top + plotH);
+      ctx.lineTo(x(hoverIndex), rsiTop + rsiH);
       ctx.stroke();
     }
 
@@ -1108,7 +1301,7 @@
       ctx.fillText(l.text, plotW + 6, l.labelY);
     }
 
-    chartGeometry = { bars, sma20, sma50, barW, plotW, decimals: asset.decimals, isDaily };
+    chartGeometry = { bars, sma20, sma50, rsi: rsiValues, barW, plotW, decimals: asset.decimals, isDaily };
   }
 
   function onChartHover(e) {
@@ -1143,6 +1336,7 @@
       row('Değişim', `<span class="${tone(change)}">${fmtPct(change)}</span>`),
       g.sma20[i] != null ? row('SMA20', fmt(g.sma20[i], g.decimals)) : '',
       g.sma50[i] != null ? row('SMA50', fmt(g.sma50[i], g.decimals)) : '',
+      g.rsi[i] != null ? row('RSI 14', fmt(g.rsi[i], 1)) : '',
     ].join('');
     tooltip.style.display = 'block';
 
