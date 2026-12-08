@@ -1,4 +1,4 @@
-// Editorial content. Update `asOf` and the event date when refreshing.
+// Asset config and static editorial fallback (used when the live feed is unavailable).
 (function (global) {
   'use strict';
 

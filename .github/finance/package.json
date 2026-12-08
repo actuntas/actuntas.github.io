@@ -1,0 +1,11 @@
+{
+  "name": "finance-data",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build-data.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.13.0"
+  }
+}

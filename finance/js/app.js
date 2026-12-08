@@ -2,13 +2,14 @@
 (function () {
   'use strict';
 
-  const { ASSETS, AS_OF, KEY_EVENT, CALENDAR, THEMES, NEWS, OUTLOOK } = Content;
+  const { ASSETS } = Content;
 
   const STREAMS = {
     spot: 'wss://stream.binance.com:9443/stream?streams=',
     futures: 'wss://fstream.binance.com/market/stream?streams=',
   };
   const REFRESH_MS = 5 * 60 * 1000;
+  const EDITORIAL_REFRESH_MS = 10 * 60 * 1000;
   const MAX_RECONNECT_MS = 30 * 1000;
   const CHART_BARS = { daily: 150, intraday: 180 };
   const COLORS = {
@@ -27,6 +28,7 @@
     selected: ASSETS[0].symbol,
     timeframe: 'daily',
     assets: new Map(ASSETS.map((a) => [a.symbol, { asset: a, livePrice: null, change24h: null }])),
+    editorial: Editorial.normalizeFallback(Content),
   };
   let chartGeometry = null;
   let renderQueued = false;
@@ -48,42 +50,70 @@
 
   const $ = (id) => document.getElementById(id);
 
-  // --- Static sections ---
+  // --- Shell & editorial ---
 
-  function renderStatic() {
-    $('key-event').innerHTML = `
-      <div class="event__label">Sıradaki ana olay</div>
-      <div class="event__title">${KEY_EVENT.title}</div>
-      <div class="event__meta">${KEY_EVENT.schedule}</div>
-      <div class="countdown num" id="countdown"></div>
-      <div style="font-size:12.5px">${KEY_EVENT.expectation}</div>
-      <div class="event__note">${KEY_EVENT.note}</div>`;
-
-    const impactBadge = { high: ['high', 'Yüksek'], medium: ['medium', 'Orta'], context: ['context', 'Bağlam'] };
-    $('calendar').innerHTML = CALENDAR.map((e) => {
-      const [cls, label] = impactBadge[e.impact];
-      return `<div class="calendar__row">
-        <div class="calendar__when">${e.when}</div>
-        <div><b>${e.title}</b><div class="calendar__body">${e.body}</div></div>
-        <span class="badge badge--${cls}">${label}</span>
-      </div>`;
-    }).join('');
-
-    const figureTone = { up: 'up', down: 'down', neutral: '' };
-    $('themes').innerHTML = THEMES.map((t) => `
-      <article class="card theme">
-        <div class="theme__title">${t.title}</div>
-        <div class="theme__figure ${figureTone[t.tone]}">${t.figure}</div>
-        <p>${t.body}</p>
-        <div class="theme__source">${t.source}</div>
-      </article>`).join('');
-
+  function renderShell() {
     $('ticker-tape').innerHTML = ASSETS.map((a) => `
       <button type="button" class="ticker" data-symbol="${a.symbol}" aria-pressed="false">
         <b>${a.code}</b><span class="ticker__price num">—</span><span class="ticker__change num">—</span>
       </button>`).join('');
+  }
 
-    $('as-of').textContent = AS_OF;
+  const relativeTime = (t) => {
+    const minutes = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (minutes < 1) return 'az önce';
+    if (minutes < 60) return `${minutes} dk önce`;
+    return `${Math.round(minutes / 60)} sa önce`;
+  };
+
+  function renderEditorial() {
+    const ed = state.editorial;
+    const ev = ed.keyEvent;
+
+    $('key-event').innerHTML = `
+      <div class="event__label">Sıradaki yüksek etkili olay</div>
+      <div class="event__title">${ev.title}</div>
+      <div class="event__meta">${ev.schedule}</div>
+      <div class="countdown num" id="countdown"></div>
+      ${ev.expectation ? `<div style="font-size:12.5px">${ev.expectation}</div>` : ''}
+      ${ev.note ? `<div class="event__note">${ev.note}</div>` : ''}`;
+
+    const impactBadge = { high: ['high', 'Yüksek'], medium: ['medium', 'Orta'], context: ['context', 'Bağlam'] };
+    $('calendar').innerHTML = ed.calendar.map((e) => {
+      const [cls, label] = e.past ? ['context', 'Gerçekleşti'] : impactBadge[e.impact];
+      return `<div class="calendar__row${e.past ? ' is-past' : ''}">
+        <div class="calendar__when">${e.when}</div>
+        <div><b>${e.title}</b><div class="calendar__body">${e.body}</div></div>
+        <span class="badge badge--${cls}">${label}</span>
+      </div>`;
+    }).join('') || '<div class="placeholder">Bu hafta için ABD takvim verisi yok</div>';
+
+    const figureTone = { up: 'up', down: 'down', neutral: '' };
+    $('themes').innerHTML = ed.themes.map((t) => `
+      <article class="card theme">
+        <div class="theme__title">${t.title}</div>
+        <div class="theme__figure ${figureTone[t.tone] ?? ''}">${t.figure}</div>
+        <p>${t.body}</p>
+        <div class="theme__source">${t.source}</div>
+      </article>`).join('');
+
+    renderFeedStatus();
+    tick();
+  }
+
+  function renderFeedStatus() {
+    const ed = state.editorial;
+    let text;
+    if (!ed.live) text = `Haber ve makro içerik ${ed.asOf} itibarıyla derlenmiştir (canlı akışa ulaşılamadı).`;
+    else if (ed.hasDigest) text = `Takvim ve haber akışı ${relativeTime(ed.updatedAt)} güncellendi; editoryal özet ${relativeTime(ed.digestAt)} üretildi.`;
+    else text = `Takvim ve haber akışı ${relativeTime(ed.updatedAt)} güncellendi. Türkçe özet devre dışı; başlıklar kaynağındaki dilde gösteriliyor.`;
+    $('feed-status').textContent = text;
+  }
+
+  async function refreshEditorial() {
+    state.editorial = await Editorial.load(Content);
+    renderEditorial();
+    renderNews();
   }
 
   function bindEvents() {
@@ -445,14 +475,15 @@
 
   function renderNews() {
     const { code } = state.assets.get(state.selected).asset;
-    $('news').innerHTML = (NEWS[code] ?? []).map((n) => `
+    const { news, outlook } = state.editorial;
+    $('news').innerHTML = (news[code] ?? []).map((n) => `
       <div class="news-item">
-        <div class="news-item__date">${n.date}</div>
+        <div class="news-item__date">${n.date}${n.lang === 'en' ? ' <span class="badge badge--context">EN</span>' : ''}</div>
         <div class="news-item__title">${n.title}</div>
-        <p>${n.body}</p>
+        ${n.body ? `<p>${n.body}</p>` : ''}
         <a href="${n.url}" target="_blank" rel="noopener noreferrer">${n.source} ↗</a>
-      </div>`).join('');
-    $('outlook').innerHTML = `<ul>${(OUTLOOK[code] ?? []).map((x) => `<li>${x}</li>`).join('')}</ul>`;
+      </div>`).join('') || '<div class="subtle">Son 48 saatte bu varlık için kayda değer haber yok.</div>';
+    $('outlook').innerHTML = `<ul>${(outlook[code] ?? []).map((x) => `<li>${x}</li>`).join('')}</ul>`;
   }
 
   // --- Chart ---
@@ -698,7 +729,8 @@
     $('clock').textContent = new Date(now).toLocaleTimeString(LOCALE);
 
     const el = $('countdown');
-    let remaining = KEY_EVENT.timeUtc - now;
+    if (!el) return;
+    let remaining = state.editorial.keyEvent.timeUtc - now;
     if (remaining <= 0) {
       el.innerHTML = '<span class="badge badge--high">Açıklandı</span>';
       return;
@@ -713,14 +745,17 @@
 
   // --- Boot ---
 
-  renderStatic();
+  renderShell();
+  renderEditorial();
   bindEvents();
   renderOverview();
   renderDetailHeader();
-  tick();
   setInterval(tick, 1000);
+  setInterval(renderFeedStatus, 60 * 1000);
   connect('spot');
   connect('futures');
   refresh();
+  refreshEditorial();
   setInterval(refresh, REFRESH_MS);
+  setInterval(refreshEditorial, EDITORIAL_REFRESH_MS);
 })();

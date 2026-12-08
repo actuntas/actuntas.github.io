@@ -93,13 +93,15 @@
 
     <footer class="footer">
       <p><b>Yatırım tavsiyesi değildir.</b> Senaryolar fiyat verisine sabit kurallar uygulanarak üretilir ve kişisel risk profilini dikkate almaz.</p>
-      <p>Fiyat, gösterge ve vadeli piyasa verileri Binance’ten canlı alınır (spot: BTC, ETH, SOL, XRP, XAUT; vadeli: XAG). Seviyeler beş dakikada bir yeniden hesaplanır. Haber ve makro içerik <b id="as-of"></b> itibarıyla derlenmiştir.</p>
+      <p>Fiyat, gösterge ve vadeli piyasa verileri Binance’ten canlı alınır (spot: BTC, ETH, SOL, XRP, XAUT; vadeli: XAG). Seviyeler beş dakikada bir yeniden hesaplanır. <span id="feed-status"></span></p>
+      <p>Haber özeti; Cointelegraph, The Block, Decrypt, CoinDesk, Investing.com, MarketWatch, FXEmpire ve Federal Reserve akışlarından saatlik olarak derlenir, Claude tarafından elenip Türkçe özetlenir. Ekonomik takvim ABD verilerini kapsar.</p>
       <p>Yöntem: günlük ve 4 saatlik salınım noktaları, günlük ve haftalık klasik pivotlar, SMA20/50/200, 90 günlük salınımın Fibonacci seviyeleri ve 52 haftalık uçlar 0,3 ATR içinde birleştirilir; güç, çakışan kaynakların ağırlıklı toplamıdır. Senaryolarda yalnızca güçlü seviyeler tetikleyici olarak kullanılır; risk/ödül ilk hedefe göre hesaplanır.</p>
     </footer>
   </main>
 
   <script src="js/analysis.js"></script>
   <script src="js/content.js"></script>
+  <script src="js/editorial.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
