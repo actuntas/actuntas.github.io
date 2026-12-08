@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>Piyasa Masası</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="container">
+      <div class="brand">Piyasa Masası</div>
+      <nav class="ticker-tape" id="ticker-tape" aria-label="Varlıklar"></nav>
+      <div class="status">
+        <span><i class="status__dot" id="status-spot"></i>Spot</span>
+        <span><i class="status__dot" id="status-futures"></i>Vadeli</span>
+        <span class="num" id="clock"></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <section class="macro">
+      <div class="card event" id="key-event"></div>
+      <div class="card" id="calendar"></div>
+    </section>
+
+    <h2 class="section-title">Piyasayı yöneten temalar</h2>
+    <section class="themes" id="themes"></section>
+
+    <h2 class="section-title">Genel bakış</h2>
+    <section class="card table-scroll">
+      <table class="overview num">
+        <thead>
+          <tr>
+            <th scope="col">Varlık</th><th scope="col">Fiyat</th><th scope="col">24s</th><th scope="col">7g</th><th scope="col">30g</th>
+            <th scope="col">Trend</th><th scope="col">RSI (G)</th><th scope="col">Fonlama</th>
+            <th scope="col">Güçlü direnç</th><th scope="col">Güçlü destek</th>
+          </tr>
+        </thead>
+        <tbody id="overview"></tbody>
+      </table>
+    </section>
+
+    <section class="detail-header">
+      <div>
+        <div class="detail-header__name" id="detail-name"></div>
+        <div><span class="detail-header__price num" id="detail-price">—</span><span class="detail-header__change num" id="detail-change"></span></div>
+      </div>
+      <div class="segmented" id="timeframe" role="group" aria-label="Zaman dilimi">
+        <button type="button" data-timeframe="intraday" aria-pressed="false">4 saat</button>
+        <button type="button" data-timeframe="daily" aria-pressed="true">Günlük</button>
+      </div>
+    </section>
+
+    <section class="chart-layout">
+      <div class="card">
+        <div class="chart">
+          <canvas id="chart" aria-label="Fiyat grafiği"></canvas>
+          <div class="tooltip num" id="tooltip"></div>
+        </div>
+        <div class="chart__legend">
+          <span><i style="background:var(--series-1)"></i>SMA20</span>
+          <span><i style="background:var(--series-2)"></i>SMA50</span>
+          <span><i class="is-dashed" style="border-color:var(--down)"></i>Direnç</span>
+          <span><i class="is-dashed" style="border-color:var(--up)"></i>Destek</span>
+        </div>
+      </div>
+      <div class="card levels" id="levels"><div class="placeholder">Seviyeler hesaplanıyor…</div></div>
+    </section>
+
+    <section class="stats" id="stats"></section>
+
+    <h2 class="section-title">Veri sinyalleri</h2>
+    <section class="columns-3">
+      <div class="card panel"><h3>Momentum ve trend</h3><div id="signals-technical"></div></div>
+      <div class="card panel"><h3>Vadeli piyasa</h3><div id="derivatives"></div></div>
+      <div class="card panel"><h3>Pozisyonlanma</h3><div id="signals-positioning"></div></div>
+    </section>
+
+    <h2 class="section-title">Senaryolar <small>Güçlü seviyelerden kurala dayalı, ATR tabanlı stop</small></h2>
+    <section class="setups" id="setups"></section>
+
+    <h2 class="section-title">Haberler ve beklentiler</h2>
+    <section class="news-layout">
+      <div class="card panel"><h3>Öne çıkanlar</h3><div id="news"></div></div>
+      <div class="card panel outlook"><h3>Beklentiler ve izlenecekler</h3><div id="outlook"></div></div>
+    </section>
+
+    <footer class="footer">
+      <p><b>Yatırım tavsiyesi değildir.</b> Senaryolar fiyat verisine sabit kurallar uygulanarak üretilir ve kişisel risk profilini dikkate almaz.</p>
+      <p>Fiyat, gösterge ve vadeli piyasa verileri Binance’ten canlı alınır (spot: BTC, ETH, SOL, XRP, XAUT; vadeli: XAG). Seviyeler beş dakikada bir yeniden hesaplanır. Haber ve makro içerik <b id="as-of"></b> itibarıyla derlenmiştir.</p>
+      <p>Yöntem: günlük ve 4 saatlik salınım noktaları, günlük ve haftalık klasik pivotlar, SMA20/50/200, 90 günlük salınımın Fibonacci seviyeleri ve 52 haftalık uçlar 0,3 ATR içinde birleştirilir; güç, çakışan kaynakların ağırlıklı toplamıdır. Senaryolarda yalnızca güçlü seviyeler tetikleyici olarak kullanılır; risk/ödül ilk hedefe göre hesaplanır.</p>
+    </footer>
+  </main>
+
+  <script src="js/analysis.js"></script>
+  <script src="js/content.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
