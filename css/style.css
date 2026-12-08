@@ -341,6 +341,9 @@ a { text-decoration: none; color: inherit; }
 }
 .project-card:hover .screenshot-container img { transform: translateY(-8px) scale(1.04); }
 .project-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.project-card--inactive { cursor: default; }
+.project-card--inactive:hover { transform: none; box-shadow: none; }
+.project-card--inactive:hover .screenshot-container img { transform: none; }
 .card-badge {
     position: absolute;
     top: 16px; right: 16px;

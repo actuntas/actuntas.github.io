@@ -1,16 +1,5 @@
 document.addEventListener('DOMContentLoaded', () => {
     const projectData = {
-        otcn: {
-            name: 'OTCN - Crypto Exchange (Coming soon)',
-            images: [
-                'assets/otcn/main.webp',
-                'assets/otcn/markets.webp',
-                'assets/otcn/pair.webp',
-                'assets/otcn/search.webp',
-                'assets/otcn/register.webp',
-                'assets/otcn/menu.webp'
-            ]
-        },
         coino: {
             name: 'Coino - Crypto Exchange',
             images: [
@@ -71,7 +60,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const modalTitle = document.getElementById('modal-title');
     const modalImagesContainer = document.getElementById('modal-images');
     const closeModalButton = document.getElementById('close-modal-button');
-    const projectCards = document.querySelectorAll('.project-card');
+    const projectCards = document.querySelectorAll('.project-card[data-project]');
 
     let closeTimer = null;
     let lastFocused = null;
