@@ -180,6 +180,7 @@
 
     updateTicker(entry, previous);
     updateLastCandles(entry);
+    alerts.onPrice(entry);
 
     if (!renderQueued) {
       renderQueued = true;
@@ -241,6 +242,7 @@
         entry.analysis = Analysis.analyze(candles.daily, candles.intraday, entry.livePrice);
         entry.setups = Analysis.setups(entry.analysis);
         updateTicker(entry, null);
+        alerts.onRefresh(entry);
       } catch (err) {
         console.error(`Failed to load ${symbol}`, err);
       }
@@ -612,6 +614,127 @@
     $('ratios').innerHTML = rows + premium || '<div class="subtle">Yükleniyor…</div>';
   }
 
+  // --- Alerts ---
+
+  const TOAST_MS = 9000;
+  const stripTags = (html) => String(html ?? '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  const escapeText = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let unreadAlerts = 0;
+
+  const alerts = Alerts.create({
+    format: { price: fmt, num: fmt, pct: fmtPct, usd: fmtUsd },
+    onAlert: (alert) => {
+      showToast(alert);
+      notifyDesktop(alert);
+      if ($('alerts-drawer').hidden) {
+        unreadAlerts++;
+        renderAlertCount();
+      }
+      renderAlertsHistory();
+    },
+  });
+
+  function alertHtml(a, cls) {
+    const time = new Date(a.time).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return `<div class="${cls}" data-symbol="${a.symbol ?? ''}">
+      <span class="alert-item__dot sev-${a.severity}"></span>
+      <div>
+        <div class="alert-item__title">${escapeText(a.title)}</div>
+        <div class="alert-item__body">${escapeText(a.body)}</div>
+        <div class="alert-item__time">${time}</div>
+      </div>
+    </div>`;
+  }
+
+  function showToast(alert) {
+    const host = $('toasts');
+    host.insertAdjacentHTML('afterbegin', alertHtml(alert, 'toast'));
+    const el = host.firstElementChild;
+    while (host.children.length > 4) host.lastElementChild.remove();
+    setTimeout(() => el.remove(), TOAST_MS);
+  }
+
+  function notifyDesktop(alert) {
+    if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+    try {
+      new Notification(alert.title, { body: alert.body, tag: alert.id });
+    } catch { /* unsupported context */ }
+  }
+
+  function renderAlertCount() {
+    const el = $('alerts-count');
+    el.hidden = unreadAlerts === 0;
+    el.textContent = unreadAlerts > 99 ? '99+' : String(unreadAlerts);
+  }
+
+  function renderAlertsHistory() {
+    const list = alerts.history();
+    $('alerts-history').innerHTML = list.map((a) => alertHtml(a, 'alert-item')).join('')
+      || '<div class="subtle" style="font-size:12px">Henüz alarm yok. Kurallar her fiyat güncellemesinde çalışır.</div>';
+  }
+
+  function renderWatchlist() {
+    if ($('alerts-drawer').hidden) return;
+    const near = (x) => isNum(x) && x <= alerts.rules.approachAtr * 2;
+    $('watchlist').innerHTML = alerts.watchlist([...state.assets.values()]).map((w) => {
+      const dec = w.entry.asset.decimals;
+      const cell = (l, atrDist, label) => (l
+        ? `<span class="${near(atrDist) ? 'is-near' : ''}">${label} ${fmt(l.price, dec)} · ${fmt(atrDist, 2)}</span>`
+        : `<span class="subtle">${label} yok</span>`);
+      return `<div class="watch num" data-symbol="${w.entry.asset.symbol}">
+        <b>${w.entry.asset.code}</b>${cell(w.res, w.resAtr, 'R')}${cell(w.sup, w.supAtr, 'S')}
+      </div>`;
+    }).join('');
+  }
+
+  function renderNotifyToggle() {
+    const btn = $('notify-toggle');
+    if (!('Notification' in window)) {
+      btn.hidden = true;
+      return;
+    }
+    const granted = Notification.permission === 'granted';
+    btn.classList.toggle('is-on', granted);
+    btn.textContent = granted ? 'Masaüstü bildirimi açık' : Notification.permission === 'denied' ? 'Bildirim engelli' : 'Masaüstü bildirimi';
+  }
+
+  function toggleDrawer(open) {
+    const drawer = $('alerts-drawer');
+    drawer.hidden = !open;
+    $('alerts-toggle').setAttribute('aria-expanded', String(open));
+    if (open) {
+      unreadAlerts = 0;
+      renderAlertCount();
+      renderWatchlist();
+      renderAlertsHistory();
+    }
+  }
+
+  function bindAlertEvents() {
+    $('alerts-toggle').addEventListener('click', () => toggleDrawer($('alerts-drawer').hidden));
+    $('alerts-close').addEventListener('click', () => toggleDrawer(false));
+    $('alerts-clear').addEventListener('click', () => { alerts.clear(); renderAlertsHistory(); });
+    $('notify-toggle').addEventListener('click', async () => {
+      if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+      renderNotifyToggle();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleDrawer(false); });
+
+    const jump = (e) => {
+      const el = e.target.closest('[data-symbol]');
+      if (el?.dataset.symbol) selectAsset(el.dataset.symbol);
+    };
+    $('watchlist').addEventListener('click', jump);
+    $('alerts-history').addEventListener('click', jump);
+    $('toasts').addEventListener('click', (e) => { jump(e); e.target.closest('.toast')?.remove(); });
+
+    const r = alerts.rules;
+    $('alerts-rules').textContent = `Alarmlar otomatik üretilir: güçlü seviyeye ${fmt(r.approachAtr, 2)} ATR yaklaşma, ${fmt(r.breakAtr, 2)} ATR ötesine kırılım, 15 dakikada ${fmt(r.sharpMoveAtr, 2)} ATR üzeri hareket, 5 dakikada açık pozisyonun %${fmt(r.liquidationOiShare * 100, 2)}'ini (en az ${fmtUsd(r.liquidationMinUsd)}) aşan likidasyon, fonlama yön değişimi, günlük RSI'ın aşırı bölgeye girişi, güçlü seviyede emir duvarı ve yüksek etkili makro veriden 15 dakika önce. Her kural için tekrar süresi vardır. Alarmlar sayfa açıkken çalışır; masaüstü bildirimi sekme arka plandayken gönderilir.`;
+
+    state.onLiquidation = (symbol) => alerts.onLiquidations(state.assets.get(symbol), state.liquidations);
+    state.onWalls = (entry) => alerts.onWalls(entry, wallNear);
+  }
+
   // --- Backtest ---
 
   const BACKTEST_TTL_MS = 6 * 60 * 60 * 1000;
@@ -966,6 +1089,9 @@
     const now = Date.now();
     $('clock').textContent = new Date(now).toLocaleTimeString(LOCALE);
 
+    const ev = state.editorial.keyEvent;
+    alerts.onCalendar({ timeUtc: ev.timeUtc, titleText: stripTags(ev.title), expectationText: stripTags(ev.expectation) });
+
     const el = $('countdown');
     if (!el) return;
     let remaining = state.editorial.keyEvent.timeUtc - now;
@@ -984,12 +1110,16 @@
   // --- Boot ---
 
   renderShell();
+  bindAlertEvents();
+  renderNotifyToggle();
+  renderAlertsHistory();
   renderEditorial();
   bindEvents();
   renderOverview();
   renderDetailHeader();
   setInterval(tick, 1000);
   setInterval(renderFeedStatus, 60 * 1000);
+  setInterval(renderWatchlist, 5 * 1000);
   connect('spot');
   connect('futures');
   startLiquidations();

@@ -14,6 +14,9 @@
     <div class="container">
       <div class="brand">Piyasa Masası</div>
       <nav class="ticker-tape" id="ticker-tape" aria-label="Varlıklar"></nav>
+      <button type="button" class="alerts-toggle" id="alerts-toggle" aria-expanded="false" aria-controls="alerts-drawer">
+        Alarmlar <span class="alerts-toggle__count" id="alerts-count" hidden></span>
+      </button>
       <div class="status">
         <span><i class="status__dot" id="status-spot"></i>Spot</span>
         <span><i class="status__dot" id="status-futures"></i>Vadeli</span>
@@ -21,6 +24,25 @@
       </div>
     </div>
   </header>
+
+  <aside class="drawer" id="alerts-drawer" aria-label="Alarmlar" hidden>
+    <div class="drawer__head">
+      <b>Alarmlar</b>
+      <div class="drawer__actions">
+        <button type="button" class="btn" id="notify-toggle">Masaüstü bildirimi</button>
+        <button type="button" class="btn" id="alerts-clear">Temizle</button>
+        <button type="button" class="btn btn--icon" id="alerts-close" aria-label="Kapat">✕</button>
+      </div>
+    </div>
+    <div class="drawer__body">
+      <div class="drawer__section">İzlenen güçlü seviyeler <small class="subtle">(mesafe ATR cinsinden)</small></div>
+      <div id="watchlist"></div>
+      <div class="drawer__section">Geçmiş</div>
+      <div id="alerts-history"></div>
+      <p class="drawer__note" id="alerts-rules"></p>
+    </div>
+  </aside>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
 
   <main class="container">
 
@@ -125,6 +147,7 @@
   <script src="js/content.js"></script>
   <script src="js/editorial.js"></script>
   <script src="js/market-layers.js"></script>
+  <script src="js/alerts.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
