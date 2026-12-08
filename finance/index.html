@@ -85,6 +85,21 @@
     <h2 class="section-title">Senaryolar <small>Güçlü seviyelerden kurala dayalı, ATR tabanlı stop</small></h2>
     <section class="setups" id="setups"></section>
 
+    <h2 class="section-title">Senaryoların geçmiş performansı <small id="backtest-range"></small></h2>
+    <section class="card table-scroll">
+      <table class="overview num">
+        <thead>
+          <tr>
+            <th scope="col">Senaryo</th><th scope="col">İşlem</th><th scope="col">İsabet</th><th scope="col">Ort. R</th>
+            <th scope="col">Toplam R</th><th scope="col">Kâr faktörü</th>
+            <th scope="col">Filtreli işlem</th><th scope="col">Filtreli ort. R</th><th scope="col">Değerlendirme</th>
+          </tr>
+        </thead>
+        <tbody id="backtest"><tr><td colspan="9" class="subtle">Hesaplanıyor…</td></tr></tbody>
+      </table>
+      <p class="table-note">Günlük mumlarla ileriye dönük test: her gün yalnızca o güne kadarki veriyle seviyeler ve senaryolar yeniden hesaplanır. Giriş emri 3 gün geçerlidir; stop ve ilk hedef aynı mumda görülürse işlem zarar sayılır; 20 günde sonuçlanmayan işlem kapanış fiyatından kapatılır. Fitil ve RSI teyit koşulları modellenmemiştir. Filtreli: trend yönünde ve R/R ≥ 1,2 olanlar. R: riske edilen tutarın katı.</p>
+    </section>
+
     <h2 class="section-title">Haberler ve beklentiler</h2>
     <section class="news-layout">
       <div class="card panel"><h3>Öne çıkanlar</h3><div id="news"></div></div>

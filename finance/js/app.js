@@ -304,8 +304,10 @@
     renderStats();
     renderSignals();
     renderSetups();
+    renderBacktest();
     renderNews();
     drawChart();
+    updateBacktest();
   }
 
   function renderDetailHeader() {
@@ -453,6 +455,84 @@
     $('signals-positioning').innerHTML = positioning.join('') || '<div class="subtle">Veri yok</div>';
   }
 
+  // --- Backtest ---
+
+  const BACKTEST_TTL_MS = 6 * 60 * 60 * 1000;
+  const MIN_SAMPLE = 20;
+
+  function verdict(stats) {
+    if (!stats || stats.count < MIN_SAMPLE) return { label: 'Yetersiz örnek', cls: 'context' };
+    if (stats.avgR >= 0.1) return { label: 'Geçmişte pozitif', cls: 'positive' };
+    if (stats.avgR <= -0.1) return { label: 'Geçmişte negatif', cls: 'high' };
+    return { label: 'Nötr', cls: 'context' };
+  }
+
+  function ensureBacktest(entry) {
+    if (entry.backtest && Date.now() - entry.backtestAt < BACKTEST_TTL_MS) return Promise.resolve();
+    entry.backtestPending ??= Analysis.loadDailyHistory(entry.asset.symbol, entry.asset.market)
+      .then((daily) => {
+        entry.backtest = Analysis.backtest(daily);
+        entry.backtestAt = Date.now();
+      })
+      .catch((err) => console.error(`Backtest failed for ${entry.asset.symbol}`, err))
+      .finally(() => { entry.backtestPending = null; });
+    return entry.backtestPending;
+  }
+
+  async function updateBacktest() {
+    const entry = state.assets.get(state.selected);
+    await ensureBacktest(entry);
+    if (entry.asset.symbol !== state.selected) return;
+    renderBacktest();
+    renderSetups();
+  }
+
+  function renderBacktest() {
+    const entry = state.assets.get(state.selected);
+    const bt = entry.backtest;
+    if (!bt) {
+      $('backtest').innerHTML = '<tr><td colspan="9" class="subtle">Hesaplanıyor…</td></tr>';
+      $('backtest-range').textContent = '';
+      return;
+    }
+    const dateFmt = (t) => new Date(t).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
+    $('backtest-range').textContent = `${dateFmt(bt.from)} – ${dateFmt(bt.to)} · ${bt.days} gün`;
+
+    const rCell = (v) => `<span class="${tone(v)}">${isNum(v) ? `${v >= 0 ? '+' : '−'}${fmt(Math.abs(v), 2)}` : '—'}</span>`;
+    const row = (label, s, f) => {
+      const v = verdict(f.count >= MIN_SAMPLE ? f : s); // same rule as preferredStats()
+      return `<tr>
+        <td>${label}</td>
+        <td>${s.count}</td>
+        <td>${isNum(s.winRate) ? `%${fmt(s.winRate * 100, 0)}` : '—'}</td>
+        <td>${rCell(s.avgR)}</td>
+        <td>${rCell(s.totalR)}</td>
+        <td>${fmt(s.profitFactor, 2)}</td>
+        <td>${f.count}</td>
+        <td>${rCell(f.avgR)}</td>
+        <td><span class="badge badge--${v.cls}">${v.label}</span></td>
+      </tr>`;
+    };
+    $('backtest').innerHTML = [
+      ...Object.keys(SETUP_COPY).map((id) => row(SETUP_COPY[id].title, bt.bySetup[id], bt.bySetupFiltered[id])),
+      row('<b>Tümü</b>', bt.all, bt.filtered),
+    ].join('');
+  }
+
+  // Prefer the filtered sample (with-trend, R/R ≥ 1.2) when it is large enough, as in the table.
+  function preferredStats(bt, id) {
+    const filtered = bt.bySetupFiltered[id];
+    return filtered.count >= MIN_SAMPLE ? { stats: filtered, label: 'filtreli' } : { stats: bt.bySetup[id], label: 'tümü' };
+  }
+
+  function setupHistory(entry, id) {
+    if (!entry.backtest) return '';
+    const { stats: s, label } = preferredStats(entry.backtest, id);
+    if (s.count < MIN_SAMPLE) return `<div class="setup__history">Geçmiş: yetersiz örnek (${s.count} işlem)</div>`;
+    const v = verdict(s);
+    return `<div class="setup__history num">Geçmiş (${label}): %${fmt(s.winRate * 100, 0)} isabet · ort. <span class="${tone(s.avgR)}">${s.avgR >= 0 ? '+' : '−'}${fmt(Math.abs(s.avgR), 2)}R</span> · ${s.count} işlem <span class="badge badge--${v.cls}">${v.label}</span></div>`;
+  }
+
   function renderSetups() {
     const entry = state.assets.get(state.selected);
     const dec = entry.asset.decimals;
@@ -469,6 +549,7 @@
         <div class="kv num"><span>Stop</span><span class="down">${fmt(s.stop, dec)}</span></div>
         <div class="kv num"><span>Hedef 1 / 2</span><span class="up">${fmt(s.target1, dec)} / ${fmt(s.target2, dec)}</span></div>
         <div class="kv num"><span>Risk/ödül</span><span class="${s.viable ? 'up' : 'muted'}">1 : ${fmt(s.rewardRisk, 2)}${s.viable ? '' : ' · zayıf'}</span></div>
+        ${setupHistory(entry, s.id)}
       </article>`;
     }).join('');
   }
