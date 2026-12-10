@@ -446,14 +446,26 @@
     },
   });
 
+  const KIND_LABEL = {
+    approach: 'Seviyeye yaklaşma', break: 'Kırılım', move: 'Sert hareket',
+    funding: 'Vadeli', rsi: 'RSI', wall: 'Büyük emir',
+  };
+
+  function ago(t) {
+    const minutes = Math.round((Date.now() - t) / 60000);
+    if (minutes < 1) return 'az önce';
+    if (minutes < 60) return `${minutes} dk önce`;
+    if (minutes < 24 * 60) return `${Math.round(minutes / 60)} sa önce`;
+    return new Date(t).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+
   function alertHtml(a, cls) {
-    const time = new Date(a.time).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     return `<div class="alert ${cls}" data-symbol="${a.symbol ?? ''}">
-      <span class="alert__dot sev-${a.severity}"></span>
+      <span class="alert__bar sev-${a.severity}"></span>
       <div>
+        <div class="alert__meta"><span class="alert__kind kind-${a.severity}">${KIND_LABEL[a.kind] ?? 'Alarm'}</span><span>${ago(a.time)}</span></div>
         <div class="alert__title">${escapeText(a.title)}</div>
         <div class="alert__body">${escapeText(a.body)}</div>
-        <div class="alert__time">${time}</div>
       </div>
     </div>`;
   }
@@ -481,19 +493,26 @@
 
   function renderAlertsHistory() {
     $('alerts-history').innerHTML = alerts.history().map((a) => alertHtml(a, '')).join('')
-      || '<p class="empty">Henüz alarm yok</p>';
+      || '<p class="empty">Henüz alarm yok. Bir şey olduğunda burada görünecek.</p>';
   }
 
   function renderWatchlist() {
     if ($('alerts-drawer').hidden) return;
     const near = (x) => isNum(x) && x <= alerts.rules.approachAtr * 2;
     $('watchlist').innerHTML = alerts.watchlist([...state.assets.values()]).map((w) => {
-      const dec = w.entry.asset.decimals;
-      const cell = (l, atrDist, label) => (l
-        ? `<span class="${near(atrDist) ? 'near' : ''}">${label} ${fmt(l.price, dec)} · ${fmt(atrDist, 1)}</span>`
-        : `<span class="faint">${label} yok</span>`);
-      return `<div class="watch" data-symbol="${w.entry.asset.symbol}">
-        <b>${w.entry.asset.code}</b>${cell(w.res, w.resAtr, 'R')}${cell(w.sup, w.supAtr, 'S')}
+      const { asset } = w.entry;
+      const dec = asset.decimals;
+      const pctAway = (l) => fmt(Math.abs(l.price / w.price - 1) * 100, 1);
+      const pos = w.res && w.sup ? clamp((w.price - w.sup.price) / (w.res.price - w.sup.price) * 100, 0, 100) : 50;
+      const end = (l, atrDist, label, where) => (l
+        ? `<span class="${near(atrDist) ? 'near' : ''}">${label} %${pctAway(l)} ${where}<b>${fmt(l.price, dec)}</b></span>`
+        : `<span>${label} yok</span>`);
+      const sup = end(w.sup, w.supAtr, 'Destek', 'aşağıda');
+      const res = end(w.res, w.resAtr, 'Direnç', 'yukarıda');
+      return `<div class="watch" data-symbol="${asset.symbol}">
+        <div class="watch__head"><b>${asset.code}</b><span>${fmt(w.price, dec)}</span></div>
+        <div class="track"><i style="left:${pos}%"></i></div>
+        <div class="watch__ends">${sup}${res}</div>
       </div>`;
     }).join('');
   }
@@ -504,9 +523,10 @@
       btn.hidden = true;
       return;
     }
-    const granted = Notification.permission === 'granted';
-    btn.classList.toggle('is-on', granted);
-    btn.textContent = granted ? 'Bildirimler açık' : Notification.permission === 'denied' ? 'Bildirimler engelli' : 'Bildirimleri aç';
+    const permission = Notification.permission;
+    btn.classList.toggle('is-on', permission === 'granted');
+    btn.classList.toggle('is-off', permission === 'denied');
+    btn.textContent = permission === 'granted' ? 'Açık' : permission === 'denied' ? 'Tarayıcıda engelli' : 'Aç';
   }
 
   function toggleDrawer(open) {
@@ -541,7 +561,6 @@
     $('alerts-history').addEventListener('click', jump);
     $('toasts').addEventListener('click', (e) => { jump(e); e.target.closest('.toast')?.remove(); });
 
-    $('alerts-rules').textContent = 'Alarmlar sayfa açıkken çalışır: güçlü seviyeye yaklaşma ve kırılım, kısa sürede sert hareket, fonlamanın yön değiştirmesi, RSI aşırı bölgeye girişi ve seviyede büyük emir duvarı.';
     state.onWalls = (entry) => alerts.onWalls(entry, wallNear);
   }
 
@@ -784,7 +803,11 @@
   buildMarkets();
   renderMarkets();
   renderHero();
-  setInterval(renderWatchlist, 5 * 1000);
+  setInterval(() => {
+    if ($('alerts-drawer').hidden) return;
+    renderWatchlist();
+    renderAlertsHistory();
+  }, 5 * 1000);
   connect('spot');
   connect('futures');
   setInterval(refreshDepth, DEPTH_REFRESH_MS);

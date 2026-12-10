@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/app.css?v=5">
-  <script src="js/theme.js?v=5"></script>
+  <link rel="stylesheet" href="css/app.css?v=6">
+  <script src="js/theme.js?v=6"></script>
 </head>
 <body>
 
@@ -42,16 +42,41 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>
-    <div class="drawer__actions">
-      <button type="button" class="chip-btn" id="notify-toggle">Bildirimleri aç</button>
-      <button type="button" class="chip-btn" id="alerts-clear">Geçmişi temizle</button>
-    </div>
     <div class="drawer__body">
-      <h3 class="drawer__label">Güçlü seviyelere uzaklık</h3>
-      <div class="watchlist" id="watchlist"></div>
-      <h3 class="drawer__label">Son alarmlar</h3>
+      <p class="drawer__intro">Sayfa açık olduğu sürece 7 varlığı izler. Önemli bir şey olunca burada listelenir ve sağ altta kısa bir bildirim çıkar.</p>
+
+      <div class="notify">
+        <div>
+          <div class="notify__title">Masaüstü bildirimi</div>
+          <div class="notify__text">Başka sekmedeyken de haber ver</div>
+        </div>
+        <button type="button" class="chip-btn" id="notify-toggle">Aç</button>
+      </div>
+
+      <div class="drawer__section">
+        <h3>Son alarmlar</h3>
+        <button type="button" class="text-btn" id="alerts-clear">Temizle</button>
+      </div>
       <div id="alerts-history"></div>
-      <p class="drawer__note" id="alerts-rules"></p>
+
+      <div class="drawer__section">
+        <h3>Fiyat seviyelere ne kadar yakın?</h3>
+      </div>
+      <p class="drawer__hint">Çizgi, fiyatın en yakın güçlü destek (solda) ile direnç (sağda) arasındaki yerini gösterir. Turuncu olanlar seviyeye çok yakın.</p>
+      <div class="watchlist" id="watchlist"></div>
+
+      <details class="rules">
+        <summary>Hangi durumlarda alarm gelir?</summary>
+        <ul>
+          <li><b>Seviyeye yaklaşma:</b> fiyat güçlü bir destek ya da dirence çok yaklaştığında.</li>
+          <li><b>Kırılım:</b> fiyat bu seviyelerden birini geçtiğinde.</li>
+          <li><b>Sert hareket:</b> 15 dakika içinde normalden hızlı yükseliş ya da düşüş olduğunda.</li>
+          <li><b>Vadeli:</b> fonlama yön değiştirdiğinde, yani vadelide beklenti yükselişten düşüşe ya da tersine döndüğünde.</li>
+          <li><b>RSI:</b> fiyat kısa sürede çok yükselip ya da düşüp aşırı bölgeye girdiğinde.</li>
+          <li><b>Büyük emir:</b> bir destek ya da direncin üzerinde normalden çok büyük alış ya da satış emri biriktiğinde.</li>
+        </ul>
+        <p>Aynı alarm kısa sürede tekrar gelmez. Alarmlar yatırım tavsiyesi değildir.</p>
+      </details>
     </div>
   </aside>
   <div class="scrim" id="scrim" hidden></div>
@@ -108,9 +133,9 @@
     <footer class="foot">Veriler Binance'ten canlı alınır. Yatırım tavsiyesi değildir.</footer>
   </main>
 
-  <script src="js/analysis.js?v=5"></script>
-  <script src="js/market-layers.js?v=5"></script>
-  <script src="js/alerts.js?v=5"></script>
-  <script src="js/app.js?v=5"></script>
+  <script src="js/analysis.js?v=6"></script>
+  <script src="js/market-layers.js?v=6"></script>
+  <script src="js/alerts.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
 </body>
 </html>

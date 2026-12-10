@@ -3,7 +3,7 @@
 (function (global) {
   'use strict';
 
-  const STORAGE_KEY = 'finance.alerts.v1';
+  const STORAGE_KEY = 'finance.alerts.v2';
   const HISTORY_LIMIT = 60;
   const STRONG_LEVEL = 2.5;
 
@@ -85,13 +85,17 @@
           fire('break', key, {
             symbol: asset.symbol, code: asset.code, severity: 'high',
             title: `${asset.code} ${fmtP(level.price)} ${isResistance ? 'direncini' : 'desteğini'} ${up ? 'yukarı' : 'aşağı'} kırdı`,
-            body: `Fiyat ${fmtP(price)}. Seviye gücü ${format.num(level.strength, 1)} (${level.sources.slice(0, 2).join(', ')}). Kırılım günlük kapanışla teyit edilmeli.`,
+            body: `Fiyat şu an ${fmtP(price)}. ${up
+              ? 'Gün bu seviyenin üzerinde kapanırsa yükselişin devam etme ihtimali artar.'
+              : 'Gün bu seviyenin altında kapanırsa düşüşün devam etme ihtimali artar.'}`,
           });
         } else if (Math.abs(distance) <= a.atr * RULES.approachAtr) {
           fire('approach', key, {
             symbol: asset.symbol, code: asset.code, severity: 'medium',
-            title: `${asset.code} güçlü ${isResistance ? 'dirence' : 'desteğe'} yaklaştı: ${fmtP(level.price)}`,
-            body: `Fiyat ${fmtP(price)}, mesafe ${format.pct((level.price / price - 1) * 100, 2)}. Kaynaklar: ${level.sources.slice(0, 3).join(', ')}.`,
+            title: `${asset.code} ${isResistance ? 'dirence' : 'desteğe'} yaklaştı`,
+            body: `Fiyat ${fmtP(price)}, ${isResistance ? 'direnç' : 'destek'} ${fmtP(level.price)}. Arada %${format.num(Math.abs(level.price / price - 1) * 100, 1)} var. ${isResistance
+              ? 'Burada satış gelip fiyat geri dönebilir ya da seviye kırılabilir.'
+              : 'Burada alım gelip fiyat toparlanabilir ya da seviye kırılabilir.'}`,
           });
         }
       }
@@ -106,8 +110,8 @@
         if (Math.abs(move) >= a.atr * RULES.sharpMoveAtr) {
           fire('move', asset.symbol, {
             symbol: asset.symbol, code: asset.code, severity: 'medium',
-            title: `${asset.code} sert ${move > 0 ? 'yükseliş' : 'düşüş'}: ${format.pct((price / first[1] - 1) * 100, 2)}`,
-            body: `Son ${Math.round((now - first[0]) / 60000)} dakikada ${fmtP(first[1])} → ${fmtP(price)} (${format.num(Math.abs(move) / a.atr, 2)} ATR).`,
+            title: `${asset.code} ${Math.round((now - first[0]) / 60000)} dakikada %${format.num(Math.abs(price / first[1] - 1) * 100, 1)} ${move > 0 ? 'yükseldi' : 'düştü'}`,
+            body: `${fmtP(first[1])} → ${fmtP(price)}. Bu varlık için normalden hızlı bir hareket.`,
           });
         }
       }
@@ -124,8 +128,10 @@
         if (s.funding !== null && sign !== 0 && s.funding !== 0 && sign !== s.funding) {
           fire('funding', asset.symbol, {
             symbol: asset.symbol, code: asset.code, severity: 'medium',
-            title: `${asset.code} fonlaması ${sign > 0 ? 'pozitife' : 'negatife'} döndü`,
-            body: `Güncel fonlama ${format.pct(d.fundingPct, 4)}. ${sign < 0 ? 'Short tarafı kalabalıklaşıyor.' : 'Long tarafı kalabalıklaşıyor.'}`,
+            title: `${asset.code} vadelide ${sign < 0 ? 'düşüş beklentisi ağır bastı' : 'yükseliş beklentisi ağır bastı'}`,
+            body: sign < 0
+              ? 'Fonlama negatife döndü: vadelide düşüşe oynayanlar (short) artık yükselişe oynayanlara ödeme yapıyor. Kalabalık short tarafı ani yükselişlerle sıkışabilir.'
+              : 'Fonlama pozitife döndü: vadelide yükselişe oynayanlar (long) artık düşüşe oynayanlara ödeme yapıyor. Kalabalık long tarafı ani düşüşlerde zorlanabilir.',
           });
         }
         if (sign !== 0) s.funding = sign;
@@ -136,8 +142,10 @@
       if (s.rsiZone && s.rsiZone !== zone && zone !== 'mid') {
         fire('rsi', `${asset.symbol}:${zone}`, {
           symbol: asset.symbol, code: asset.code, severity: 'medium',
-          title: `${asset.code} günlük RSI ${zone === 'low' ? 'aşırı satıma girdi' : 'aşırı alıma girdi'}: ${format.num(a.rsiDaily, 1)}`,
-          body: 'Aşırı bölge tek başına dönüş sinyali değildir; seviye ve hacim teyidiyle birlikte değerlendirin.',
+          title: `${asset.code} ${zone === 'low' ? 'aşırı satım' : 'aşırı alım'} bölgesinde (RSI ${format.num(a.rsiDaily, 0)})`,
+          body: zone === 'low'
+            ? 'Fiyat kısa sürede çok düştü, tepki yükselişi gelebilir. Tek başına dönüş sinyali değildir.'
+            : 'Fiyat kısa sürede çok yükseldi, geri çekilme gelebilir. Tek başına dönüş sinyali değildir.',
         });
       }
       s.rsiZone = zone;
@@ -151,8 +159,8 @@
         if (!wall) continue;
         fire('wall', `${asset.symbol}:${level.price.toPrecision(5)}`, {
           symbol: asset.symbol, code: asset.code, severity: 'info',
-          title: `${asset.code} ${format.price(level.price, asset.decimals)} ${level.kind === 'resistance' ? 'direncinde satış' : 'desteğinde alış'} duvarı`,
-          body: `${format.usd(wall.usd)} emir (medyanın ${format.num(wall.multiple, 1)} katı). Teknik seviye ile emir defteri çakışıyor.`,
+          title: `${asset.code} ${format.price(level.price, asset.decimals)} ${level.kind === 'resistance' ? 'direncinde büyük satış emri' : 'desteğinde büyük alış emri'}`,
+          body: `Bu seviyede ${format.usd(wall.usd)} ${level.kind === 'resistance' ? 'satış' : 'alış'} emri bekliyor, normalin ${format.num(wall.multiple, 1)} katı. ${level.kind === 'resistance' ? 'Direnç güçlenmiş olabilir.' : 'Destek güçlenmiş olabilir.'}`,
         });
       }
     }
@@ -164,7 +172,7 @@
         const res = e.analysis.resistance.find((l) => l.strength >= STRONG_LEVEL);
         const sup = e.analysis.support.find((l) => l.strength >= STRONG_LEVEL);
         const dist = (l) => (l ? Math.abs(l.price - price) / e.analysis.atr : null);
-        return { entry: e, res, sup, resAtr: dist(res), supAtr: dist(sup) };
+        return { entry: e, price, res, sup, resAtr: dist(res), supAtr: dist(sup) };
       });
     }
 
