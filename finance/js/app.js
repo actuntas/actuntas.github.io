@@ -24,7 +24,8 @@
 
   const state = {
     selected: ASSETS[0].symbol,
-    timeframe: 'daily',
+    timeframe: 'intraday',
+    hoverIndex: null,
     assets: new Map(ASSETS.map((a) => [a.symbol, { asset: a, livePrice: null, change24h: null }])),
     connected: { spot: false, futures: false },
   };
@@ -84,6 +85,7 @@
       const btn = e.target.closest('button');
       if (!btn) return;
       state.timeframe = btn.dataset.timeframe;
+      state.hoverIndex = null;
       for (const b of $('timeframe').children) b.setAttribute('aria-pressed', String(b === btn));
       drawChart();
     });
@@ -93,6 +95,7 @@
     const canvas = $('chart');
     canvas.addEventListener('mousemove', onChartHover);
     canvas.addEventListener('mouseleave', () => {
+      state.hoverIndex = null;
       $('tooltip').style.display = 'none';
       drawChart();
     });
@@ -101,6 +104,7 @@
 
   function selectAsset(symbol) {
     state.selected = symbol;
+    state.hoverIndex = null;
     renderMarkets();
     renderDetail();
     refreshDepth();
@@ -563,7 +567,7 @@
     return withHour ? `${day} ${String(d.getHours()).padStart(2, '0')}:00` : day;
   };
 
-  function drawChart(hoverIndex = null) {
+  function drawChart(hoverIndex = state.hoverIndex) {
     const entry = state.assets.get(state.selected);
     if (!entry.candles || !entry.analysis) return;
     const { asset, analysis: a } = entry;
@@ -738,13 +742,15 @@
     const tooltip = $('tooltip');
 
     if (mx > g.plotW) {
+      state.hoverIndex = null;
       tooltip.style.display = 'none';
       drawChart();
       return;
     }
 
     const i = clamp(Math.floor(mx / g.barW), 0, g.bars.length - 1);
-    drawChart(i);
+    state.hoverIndex = i;
+    drawChart();
 
     const c = g.bars[i];
     const date = new Date(c.time).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
