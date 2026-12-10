@@ -8,8 +8,8 @@
     { symbol: 'SOLUSDT', code: 'SOL', name: 'Solana', market: 'spot', decimals: 2 },
     { symbol: 'XRPUSDT', code: 'XRP', name: 'XRP', market: 'spot', decimals: 4 },
     { symbol: 'AVAXUSDT', code: 'AVAX', name: 'Avalanche', market: 'spot', decimals: 3 },
-    { symbol: 'XAUTUSDT', code: 'XAUT', name: 'Altın', note: 'Tether Gold, 1 ons', market: 'spot', decimals: 1 },
-    { symbol: 'XAGUSDT', code: 'XAG', name: 'Gümüş', note: 'vadeli', market: 'futures', decimals: 3 },
+    { symbol: 'XAUTUSDT', code: 'XAUT', name: 'Altın', tag: 'ons', market: 'spot', decimals: 1 },
+    { symbol: 'XAGUSDT', code: 'XAG', name: 'Gümüş', tag: 'vadeli', market: 'futures', decimals: 3 },
   ];
 
   const STREAMS = {
@@ -19,11 +19,8 @@
   const REFRESH_MS = 5 * 60 * 1000;
   const DEPTH_REFRESH_MS = 60 * 1000;
   const MAX_RECONNECT_MS = 30 * 1000;
-  const CHART_BARS = { daily: 150, intraday: 180 };
-  const COLORS = {
-    up: '#6cb98a', down: '#e07264', text: '#e8e6e0', axis: '#6e6c66', grid: '#1f1f1d', bg: '#121211',
-    sma20: '#8ba6c9', sma50: '#d6a548', rsi: '#a3a199',
-  };
+  const CHART_BARS = { daily: 120, intraday: 150 };
+  const SPARK_DAYS = 30;
 
   const state = {
     selected: ASSETS[0].symbol,
@@ -44,20 +41,44 @@
   const fmtPct = (v, decimals = 2) => (isNum(v) ? `${v >= 0 ? '+' : '−'}${fmt(Math.abs(v), decimals)}%` : '-');
   const fmtUsd = (v) => {
     if (!isNum(v)) return '-';
-    if (v >= 1e9) return `${fmt(v / 1e9, 2)} mr $`;
-    if (v >= 1e6) return `${fmt(v / 1e6, 1)} mn $`;
-    return `${fmt(v / 1e3, 0)} bin $`;
+    if (v >= 1e9) return `$${fmt(v / 1e9, 2)} mr`;
+    if (v >= 1e6) return `$${fmt(v / 1e6, 1)} mn`;
+    return `$${fmt(v / 1e3, 0)} bin`;
   };
   const tone = (v) => (!isNum(v) ? '' : v >= 0 ? 'up' : 'down');
   const priceOf = (entry) => entry.livePrice ?? entry.analysis?.price;
   const timeOfDay = (t) => new Date(t).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
   const $ = (id) => document.getElementById(id);
 
+  // --- Theme ---
+
+  const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  const currentTheme = () => document.documentElement.dataset.theme ?? (darkQuery.matches ? 'dark' : 'light');
+
+  function toggleTheme() {
+    const next = currentTheme() === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('finance.theme', next); } catch { /* storage unavailable */ }
+    drawChart();
+  }
+
+  function cssColors() {
+    const s = getComputedStyle(document.documentElement);
+    const v = (name) => s.getPropertyValue(name).trim();
+    return {
+      up: v('--up'), down: v('--down'), fg: v('--fg'), fg3: v('--fg-3'), grid: v('--grid'),
+      card: v('--card'), sma20: v('--sma20'), sma50: v('--sma50'), mono: v('--mono'),
+    };
+  }
+
+  // --- Events ---
+
   function bindEvents() {
-    $('overview').addEventListener('click', (e) => {
-      const row = e.target.closest('tr[data-symbol]');
-      if (row) selectAsset(row.dataset.symbol);
+    $('markets').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-symbol]');
+      if (btn) selectAsset(btn.dataset.symbol);
     });
     $('timeframe').addEventListener('click', (e) => {
       const btn = e.target.closest('button');
@@ -66,6 +87,8 @@
       for (const b of $('timeframe').children) b.setAttribute('aria-pressed', String(b === btn));
       drawChart();
     });
+    $('theme-toggle').addEventListener('click', toggleTheme);
+    darkQuery.addEventListener?.('change', () => drawChart());
 
     const canvas = $('chart');
     canvas.addEventListener('mousemove', onChartHover);
@@ -78,7 +101,7 @@
 
   function selectAsset(symbol) {
     state.selected = symbol;
-    renderOverview();
+    renderMarkets();
     renderDetail();
     refreshDepth();
   }
@@ -89,13 +112,12 @@
     const on = state.connected.spot && state.connected.futures;
     const el = $('live');
     el.classList.toggle('is-on', on);
-    el.textContent = on ? 'canlı' : 'bağlanıyor';
+    el.textContent = on ? 'Canlı' : 'Bağlanıyor';
   }
 
   function connect(market, delay = 1000) {
     const streams = ASSETS.filter((a) => a.market === market).map((a) => `${a.symbol.toLowerCase()}@ticker`).join('/');
     const ws = new WebSocket(STREAMS[market] + streams);
-
     ws.onopen = () => {
       state.connected[market] = true;
       renderLive();
@@ -116,15 +138,8 @@
   function onTicker(t) {
     const entry = state.assets.get(t.s);
     if (!entry) return;
-    const previous = entry.livePrice;
     entry.livePrice = +t.c;
     entry.change24h = +t.P;
-    if (previous != null && previous !== entry.livePrice) {
-      entry.flash = entry.livePrice > previous ? 'up' : 'down';
-      clearTimeout(entry.flashTimer);
-      entry.flashTimer = setTimeout(() => { entry.flash = null; scheduleRender(); }, 500);
-    }
-
     updateLastCandles(entry);
     alerts.onPrice(entry);
     scheduleRender();
@@ -135,10 +150,10 @@
     renderQueued = true;
     requestAnimationFrame(() => {
       renderQueued = false;
-      renderOverview();
+      renderMarkets();
       const selected = state.assets.get(state.selected);
       if (selected.analysis) {
-        renderDetailHeader();
+        renderHero();
         renderLevels();
         drawChart();
       }
@@ -177,84 +192,94 @@
         console.error(`Failed to load ${symbol}`, err);
       }
     }));
-    renderOverview();
+    renderMarkets();
     renderDetail();
     if (!state.assets.get(state.selected).walls) refreshDepth();
   }
 
-  // --- Overview ---
+  // --- Market cards ---
 
-  function renderOverview() {
-    $('overview').innerHTML = [...state.assets.values()].map((entry) => {
-      const { asset, analysis: a, derivatives: d } = entry;
-      const selected = asset.symbol === state.selected ? 'is-selected' : '';
-      const label = `<b>${asset.code}</b><span>${asset.name}</span>`;
-      if (!a) return `<tr data-symbol="${asset.symbol}" class="${selected}"><td>${label}</td><td colspan="7" class="dim">yükleniyor</td></tr>`;
+  function sparkline(values, up) {
+    if (values.length < 2) return '<svg viewBox="0 0 100 34" aria-hidden="true"></svg>';
+    const min = Math.min(...values), max = Math.max(...values), range = max - min || 1;
+    const pts = values.map((v, i) => [i / (values.length - 1) * 100, 31 - (v - min) / range * 28]);
+    const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+    const color = up ? 'var(--up)' : 'var(--down)';
+    return `<svg viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true">
+      <polygon points="0,34 ${line} 100,34" fill="${color}" opacity=".1"/>
+      <polyline points="${line}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    </svg>`;
+  }
 
+  function renderMarkets() {
+    $('markets').innerHTML = [...state.assets.values()].map((entry) => {
+      const { asset } = entry;
       const price = priceOf(entry);
-      const change = (days) => (price / a.closes[a.closes.length - 1 - days] - 1) * 100;
-      const trendTone = a.trendScore > 0 ? 'up' : a.trendScore < 0 ? 'down' : 'muted';
-      const rsiTone = a.rsiDaily < 30 ? 'up' : a.rsiDaily > 70 ? 'down' : '';
-
-      return `<tr data-symbol="${asset.symbol}" class="${selected}">
-        <td>${label}</td>
-        <td class="price-cell ${entry.flash ?? ''}">${fmt(price, asset.decimals)}</td>
-        <td class="${tone(entry.change24h)}">${fmtPct(entry.change24h)}</td>
-        <td class="${tone(change(7))}">${fmtPct(change(7), 1)}</td>
-        <td class="${tone(change(30))}">${fmtPct(change(30), 1)}</td>
-        <td class="trend ${trendTone}">${Analysis.trendLabel(a.trendScore).toLocaleLowerCase(LOCALE)}</td>
-        <td class="${rsiTone}">${fmt(a.rsiDaily, 0)}</td>
-        <td class="${tone(d?.fundingPct)}">${fmtPct(d?.fundingPct, 4)}</td>
-      </tr>`;
+      const closes = entry.candles ? entry.candles.daily.slice(-SPARK_DAYS).map((c) => c.close) : [];
+      const monthUp = closes.length > 1 ? closes[closes.length - 1] >= closes[0] : true;
+      return `<button type="button" class="market" data-symbol="${asset.symbol}" aria-pressed="${asset.symbol === state.selected}">
+        <span class="market__top"><span class="market__code">${asset.code}</span><span class="market__change ${tone(entry.change24h)}">${fmtPct(entry.change24h)}</span></span>
+        <span class="market__price">${fmt(price, asset.decimals)}</span>
+        <span class="market__name">${asset.name}</span>
+        ${sparkline(closes, monthUp)}
+      </button>`;
     }).join('');
   }
 
   // --- Detail ---
 
   function renderDetail() {
-    renderDetailHeader();
+    renderHero();
     const entry = state.assets.get(state.selected);
     if (!entry.analysis) return;
     renderLevels();
     renderStats();
     renderDerivatives();
-    renderLiquidations();
     renderOrderBook();
     drawChart();
   }
 
-  function renderDetailHeader() {
+  function renderHero() {
     const entry = state.assets.get(state.selected);
     const { asset } = entry;
-    const market = asset.market === 'spot' ? 'Binance spot' : 'Binance vadeli';
-    $('detail-name').textContent = asset.name;
-    $('detail-sub').textContent = [asset.code, asset.note, market].filter(Boolean).join(' · ');
+    $('detail-name').textContent = `${asset.name} · ${asset.code}`;
+    $('detail-tag').textContent = asset.tag ?? (asset.market === 'spot' ? 'spot' : 'vadeli');
     $('detail-price').textContent = fmt(priceOf(entry), asset.decimals);
-    $('detail-change').innerHTML = isNum(entry.change24h)
-      ? `<span class="${tone(entry.change24h)}">${fmtPct(entry.change24h)}</span>`
-      : '';
+    const change = $('detail-change');
+    change.textContent = fmtPct(entry.change24h);
+    change.className = `pill ${tone(entry.change24h)}`;
+
+    const today = entry.candles?.daily[entry.candles.daily.length - 1];
+    if (today) {
+      const pos = clamp((priceOf(entry) - today.low) / (today.high - today.low || 1) * 100, 0, 100);
+      $('day-range').innerHTML = `<span>${fmt(today.low, asset.decimals)}</span>
+        <span class="day-range__bar"><i style="left:${pos}%"></i></span>
+        <span>${fmt(today.high, asset.decimals)}</span><span>bugün</span>`;
+    }
   }
 
   function renderLevels() {
     const entry = state.assets.get(state.selected);
     const { asset, analysis: a } = entry;
     const price = priceOf(entry);
-    const maxStrength = Math.max(...a.resistance.concat(a.support).map((l) => l.strength), 1);
 
     const row = (level, index, kind) => {
-      const isResistance = kind === 'resistance';
+      const r = kind === 'resistance';
+      const filled = clamp(Math.round(level.strength / 1.6), 1, 5);
       const wall = wallNear(entry, level, kind);
-      return `<div class="level level--${kind}" title="${level.sources.join(', ')}">
-        <span class="level__id">${isResistance ? 'R' : 'S'}${index + 1}</span>
-        <span class="level__price">${fmt(level.price, asset.decimals)}${wall ? `<span class="level__wall">duvar ${fmtUsd(wall.usd)}</span>` : ''}</span>
-        <span class="level__dist ${isResistance ? 'down' : 'up'}">${fmtPct((level.price / price - 1) * 100, 1)}</span>
-        <span class="level__strength"><span style="width:${Math.round(level.strength / maxStrength * 100)}%"></span></span>
+      return `<div class="level ${r ? 'level--r' : 'level--s'}" title="${level.sources.join(', ')}">
+        <span class="level__id">${r ? 'R' : 'S'}${index + 1}</span>
+        <span><span class="level__price">${fmt(level.price, asset.decimals)}</span>${wall ? `<span class="level__wall">${fmtUsd(wall.usd)} emir duvarı</span>` : ''}</span>
+        <span class="level__right">
+          <span class="level__dist">${fmtPct((level.price / price - 1) * 100, 1)}</span>
+          <span class="dots">${[1, 2, 3, 4, 5].map((k) => `<i class="${k <= filled ? 'on' : ''}"></i>`).join('')}</span>
+        </span>
       </div>`;
     };
 
     $('levels').innerHTML = [
       ...a.resistance.map((l, i) => row(l, i, 'resistance')).reverse(),
-      `<div class="level-now"><span>Fiyat</span><span>${fmt(price, asset.decimals)}</span></div>`,
+      `<div class="level-now"><span>Şu an</span><span class="num">${fmt(price, asset.decimals)}</span></div>`,
       ...a.support.map((l, i) => row(l, i, 'support')),
     ].join('');
   }
@@ -263,76 +288,66 @@
     const entry = state.assets.get(state.selected);
     const { asset, analysis: a } = entry;
     const price = priceOf(entry);
-    const rangePos = (price - a.low52w) / (a.high52w - a.low52w) * 100;
-    const figure = (label, value) => `<div class="figure"><dt>${label}</dt><dd>${value}</dd></div>`;
+    const rangePos = clamp((price - a.low52w) / (a.high52w - a.low52w) * 100, 0, 100);
+    const rsiNote = a.rsiDaily < 30 ? 'Aşırı satım bölgesi' : a.rsiDaily > 70 ? 'Aşırı alım bölgesi' : 'Nötr bölge';
+    const trend = Analysis.trendLabel(a.trendScore);
 
-    $('stats').innerHTML = [
-      figure('RSI günlük / 4s', `${fmt(a.rsiDaily, 1)}<small>${fmt(a.rsiIntraday, 1)}</small>`),
-      figure('Günlük ATR', `±${fmt(a.expectedMoveDay, asset.decimals)}<small>%${fmt(a.atr / price * 100, 1)}</small>`),
-      figure('30g oynaklık', `%${fmt(a.volatility30d * 100, 0)}<small>yıllık</small>`),
-      figure('52 haftalık aralık', `%${fmt(rangePos, 0)}<small>${fmt(a.low52w, asset.decimals)} / ${fmt(a.high52w, asset.decimals)}</small>`),
-    ].join('');
+    $('stats').innerHTML = `
+      <div class="card stat">
+        <span class="stat__label">RSI (günlük)</span>
+        <span class="stat__value">${fmt(a.rsiDaily, 0)}<small>4s ${fmt(a.rsiIntraday, 0)}</small></span>
+        <div class="gauge gauge--rsi"><i class="gauge__mark" style="left:${clamp(a.rsiDaily, 0, 100)}%"></i></div>
+        <span class="stat__note">${rsiNote}</span>
+      </div>
+      <div class="card stat">
+        <span class="stat__label">52 haftalık aralık</span>
+        <span class="stat__value">%${fmt(rangePos, 0)}</span>
+        <div class="gauge"><span class="gauge__fill" style="width:${rangePos}%;background:var(--fg-3);opacity:.35"></span><i class="gauge__mark" style="left:${rangePos}%"></i></div>
+        <div class="gauge__ticks"><span>${fmt(a.low52w, asset.decimals)}</span><span>${fmt(a.high52w, asset.decimals)}</span></div>
+      </div>
+      <div class="card stat">
+        <span class="stat__label">Günlük ortalama hareket</span>
+        <span class="stat__value">±${fmt(a.atr / price * 100, 1)}%</span>
+        <span class="stat__note">ATR 14 · ±${fmt(a.atr, asset.decimals)} · yıllık oynaklık %${fmt(a.volatility30d * 100, 0)}</span>
+      </div>
+      <div class="card stat">
+        <span class="stat__label">Trend</span>
+        <span class="stat__value ${a.trendScore > 0 ? 'up' : a.trendScore < 0 ? 'down' : ''}" style="font-family:var(--sans);font-weight:600;letter-spacing:-.02em">${trend}</span>
+        <span class="stat__note">7g <span class="${tone(a.change7d)}">${fmtPct(a.change7d, 1)}</span> · 30g <span class="${tone(a.change30d)}">${fmtPct(a.change30d, 1)}</span> · 90g <span class="${tone(a.change90d)}">${fmtPct(a.change90d, 1)}</span></span>
+      </div>`;
+  }
+
+  function lsBar(ratio, label) {
+    if (!isNum(ratio)) return '';
+    const long = ratio / (1 + ratio) * 100;
+    return `<div class="ratio">
+      <div class="ratio__head"><span>${label}</span><span class="num">${fmt(ratio, 2)}</span></div>
+      <div class="bar"><span style="width:${long}%;background:var(--up)"></span><span style="flex:1;background:var(--down)"></span></div>
+      <div class="bar__legend"><span class="up">Long %${fmt(long, 0)}</span><span class="down">Short %${fmt(100 - long, 0)}</span></div>
+    </div>`;
   }
 
   function renderDerivatives() {
     const d = state.assets.get(state.selected).derivatives ?? {};
-    const rows = [
-      ['Fonlama (8s)', `<span class="${tone(d.fundingPct)}">${fmtPct(d.fundingPct, 4)}</span>`],
-      ['Yıllık fonlama', fmtPct(isNum(d.fundingPct) ? d.fundingPct * 3 * 365 : null, 1)],
-      ['Açık pozisyon', fmtUsd(d.openInterest)],
-      ['Açık pozisyon, 7g', `<span class="${tone(d.openInterestChangePct)}">${fmtPct(d.openInterestChangePct, 1)}</span>`],
-      ['Long/short, tüm hesaplar', fmt(d.longShortAccounts, 2)],
-      ['Long/short, büyük hesaplar', fmt(d.longShortTopTraders, 2)],
-    ];
-    $('derivatives').innerHTML = rows.map(([k, v]) => `<div class="row"><span>${k}</span><span>${v}</span></div>`).join('');
+    const annual = isNum(d.fundingPct) ? d.fundingPct * 3 * 365 : null;
+    $('derivatives').innerHTML = `
+      <div class="kpis">
+        <div class="kpi">
+          <div class="kpi__label">Fonlama (8 saat)</div>
+          <div class="kpi__value ${tone(d.fundingPct)}">${fmtPct(d.fundingPct, 4)}</div>
+          <div class="kpi__sub">yıllık ${fmtPct(annual, 1)}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi__label">Açık pozisyon</div>
+          <div class="kpi__value">${fmtUsd(d.openInterest)}</div>
+          <div class="kpi__sub">7g <span class="${tone(d.openInterestChangePct)}">${fmtPct(d.openInterestChangePct, 1)}</span></div>
+        </div>
+      </div>
+      ${lsBar(d.longShortAccounts, 'Long / short, tüm hesaplar')}
+      ${lsBar(d.longShortTopTraders, 'Long / short, büyük hesaplar')}`;
   }
 
-  // --- Flow & depth ---
-
-  function startLiquidations() {
-    state.liquidations = MarketLayers.createLiquidationFeed(ASSETS.map((a) => a.symbol), {
-      onEvent: (symbol, event) => {
-        state.onLiquidation?.(symbol, event);
-        if (symbol === state.selected) scheduleFlowRender();
-      },
-    });
-    $('liq-since').textContent = `${timeOfDay(state.liquidations.startedAt)}'den beri`;
-  }
-
-  let flowRenderQueued = false;
-  function scheduleFlowRender() {
-    if (flowRenderQueued) return;
-    flowRenderQueued = true;
-    setTimeout(() => { flowRenderQueued = false; renderLiquidations(); }, 500);
-  }
-
-  function split(a, b, colorA, colorB) {
-    const total = a + b;
-    if (!total) return '<div class="split"></div>';
-    return `<div class="split"><span style="width:${a / total * 100}%;background:${colorA}"></span><span style="flex:1;background:${colorB}"></span></div>`;
-  }
-
-  function renderLiquidations() {
-    const feed = state.liquidations;
-    if (!feed) return;
-    const { asset } = state.assets.get(state.selected);
-    const hour = feed.summary(asset.symbol, 3600000);
-    const all = feed.summary(asset.symbol, Infinity);
-    const recent = feed.recent(asset.symbol, 6);
-
-    $('liquidations').innerHTML = `
-      <div class="row"><span>Son 1 saat</span><span>${fmtUsd(hour.long + hour.short)}</span></div>
-      ${split(hour.long, hour.short, 'var(--down)', 'var(--up)')}
-      <div class="split-legend"><span>long ${fmtUsd(hour.long)}</span><span>short ${fmtUsd(hour.short)}</span></div>
-      <div class="row" style="margin-top:8px"><span>Toplam</span><span>${fmtUsd(all.long + all.short)} · ${all.count}</span></div>
-      <div class="sub">Son emirler</div>
-      ${recent.map((e) => `
-        <div class="line line--3">
-          <span class="dim">${timeOfDay(e.time)}</span>
-          <span class="${e.side === 'long' ? 'down' : 'up'}">${e.side} @ ${fmt(e.price, asset.decimals)}</span>
-          <span>${fmtUsd(e.usd)}</span>
-        </div>`).join('') || '<div class="empty">Henüz yok</div>'}`;
-  }
+  // --- Order book ---
 
   async function refreshDepth() {
     const entry = state.assets.get(state.selected);
@@ -355,24 +370,30 @@
     const entry = state.assets.get(state.selected);
     const w = entry.walls;
     if (!w) {
-      $('orderbook').innerHTML = '<div class="empty">yükleniyor</div>';
+      $('orderbook').innerHTML = '<p class="empty">Yükleniyor</p>';
+      $('book-updated').textContent = '';
       return;
     }
     const price = priceOf(entry);
     const dec = entry.asset.decimals;
+    const bid = (w.bidShare ?? 0.5) * 100;
     const wallRows = (list, cls) => list.map((b) => `
-      <div class="line">
-        <span>${fmt(b.price, dec)} <span class="dim">${fmtPct((b.price / price - 1) * 100, 1)}</span></span>
-        <span class="${cls}">${fmtUsd(b.usd)}</span>
-      </div>`).join('') || '<div class="empty">Belirgin duvar yok</div>';
+      <div class="wall wall--${cls}">
+        <span>${fmt(b.price, dec)}<small>${fmtPct((b.price / price - 1) * 100, 1)}</small></span>
+        <span>${fmtUsd(b.usd)}</span>
+      </div>`).join('') || '<p class="empty">Belirgin duvar yok</p>';
 
     $('orderbook').innerHTML = `
-      <div class="row"><span>±%1 alış / satış</span><span>${fmtUsd(w.bidNear)} / ${fmtUsd(w.askNear)}</span></div>
-      ${split(w.bidNear, w.askNear, 'var(--up)', 'var(--down)')}
-      <div class="split-legend"><span>alış %${fmt((w.bidShare ?? 0) * 100, 0)}</span><span>satış %${fmt((1 - (w.bidShare ?? 0)) * 100, 0)}</span></div>
-      <div class="sub">Satış duvarları</div>${wallRows(w.askWalls, 'down')}
-      <div class="sub">Alış duvarları</div>${wallRows(w.bidWalls, 'up')}`;
-    $('book-updated').textContent = entry.wallsAt ? timeOfDay(entry.wallsAt) : '';
+      <div class="ratio" style="margin-top:0">
+        <div class="ratio__head"><span>Fiyatın ±%1 yakınındaki emirler</span><span class="num">${fmtUsd(w.bidNear + w.askNear)}</span></div>
+        <div class="bar"><span style="width:${bid}%;background:var(--up)"></span><span style="flex:1;background:var(--down)"></span></div>
+        <div class="bar__legend"><span class="up">Alış %${fmt(bid, 0)} · ${fmtUsd(w.bidNear)}</span><span class="down">${fmtUsd(w.askNear)} · Satış %${fmt(100 - bid, 0)}</span></div>
+      </div>
+      <div class="walls">
+        <div><h4>Satış duvarları</h4>${wallRows(w.askWalls, 'ask')}</div>
+        <div><h4>Alış duvarları</h4>${wallRows(w.bidWalls, 'bid')}</div>
+      </div>`;
+    $('book-updated').textContent = `${timeOfDay(entry.wallsAt)} güncellendi`;
   }
 
   // Wall on the matching side within one bin of a level.
@@ -404,12 +425,12 @@
 
   function alertHtml(a, cls) {
     const time = new Date(a.time).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    return `<div class="${cls}" data-symbol="${a.symbol ?? ''}">
-      <span class="alert-item__bar sev-${a.severity}"></span>
+    return `<div class="alert ${cls}" data-symbol="${a.symbol ?? ''}">
+      <span class="alert__dot sev-${a.severity}"></span>
       <div>
-        <div class="alert-item__title">${escapeText(a.title)}</div>
-        <div class="alert-item__body">${escapeText(a.body)}</div>
-        <div class="alert-item__time">${time}</div>
+        <div class="alert__title">${escapeText(a.title)}</div>
+        <div class="alert__body">${escapeText(a.body)}</div>
+        <div class="alert__time">${time}</div>
       </div>
     </div>`;
   }
@@ -436,9 +457,8 @@
   }
 
   function renderAlertsHistory() {
-    const list = alerts.history();
-    $('alerts-history').innerHTML = list.map((a) => alertHtml(a, 'alert-item')).join('')
-      || '<div class="empty">Henüz alarm yok</div>';
+    $('alerts-history').innerHTML = alerts.history().map((a) => alertHtml(a, '')).join('')
+      || '<p class="empty">Henüz alarm yok</p>';
   }
 
   function renderWatchlist() {
@@ -447,8 +467,8 @@
     $('watchlist').innerHTML = alerts.watchlist([...state.assets.values()]).map((w) => {
       const dec = w.entry.asset.decimals;
       const cell = (l, atrDist, label) => (l
-        ? `<span class="${near(atrDist) ? 'is-near' : ''}">${label} ${fmt(l.price, dec)} · ${fmt(atrDist, 2)}</span>`
-        : `<span class="dim">${label} yok</span>`);
+        ? `<span class="${near(atrDist) ? 'near' : ''}">${label} ${fmt(l.price, dec)} · ${fmt(atrDist, 1)}</span>`
+        : `<span class="faint">${label} yok</span>`);
       return `<div class="watch" data-symbol="${w.entry.asset.symbol}">
         <b>${w.entry.asset.code}</b>${cell(w.res, w.resAtr, 'R')}${cell(w.sup, w.supAtr, 'S')}
       </div>`;
@@ -463,12 +483,12 @@
     }
     const granted = Notification.permission === 'granted';
     btn.classList.toggle('is-on', granted);
-    btn.textContent = granted ? 'Bildirim açık' : Notification.permission === 'denied' ? 'Bildirim engelli' : 'Bildirim';
+    btn.textContent = granted ? 'Bildirimler açık' : Notification.permission === 'denied' ? 'Bildirimler engelli' : 'Bildirimleri aç';
   }
 
   function toggleDrawer(open) {
-    const drawer = $('alerts-drawer');
-    drawer.hidden = !open;
+    $('alerts-drawer').hidden = !open;
+    $('scrim').hidden = !open;
     $('alerts-toggle').setAttribute('aria-expanded', String(open));
     if (open) {
       unreadAlerts = 0;
@@ -481,6 +501,7 @@
   function bindAlertEvents() {
     $('alerts-toggle').addEventListener('click', () => toggleDrawer($('alerts-drawer').hidden));
     $('alerts-close').addEventListener('click', () => toggleDrawer(false));
+    $('scrim').addEventListener('click', () => toggleDrawer(false));
     $('alerts-clear').addEventListener('click', () => { alerts.clear(); renderAlertsHistory(); });
     $('notify-toggle').addEventListener('click', async () => {
       if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
@@ -496,10 +517,7 @@
     $('alerts-history').addEventListener('click', jump);
     $('toasts').addEventListener('click', (e) => { jump(e); e.target.closest('.toast')?.remove(); });
 
-    const r = alerts.rules;
-    $('alerts-rules').textContent = `Sayfa açıkken çalışır. Güçlü seviyeye ${fmt(r.approachAtr, 2)} ATR yaklaşma, ${fmt(r.breakAtr, 2)} ATR kırılım, 15 dakikada ${fmt(r.sharpMoveAtr, 2)} ATR üzeri hareket, büyük likidasyon, fonlama yön değişimi, RSI aşırı bölge ve seviyede emir duvarı.`;
-
-    state.onLiquidation = (symbol) => alerts.onLiquidations(state.assets.get(symbol), state.liquidations);
+    $('alerts-rules').textContent = 'Alarmlar sayfa açıkken çalışır: güçlü seviyeye yaklaşma ve kırılım, kısa sürede sert hareket, fonlamanın yön değiştirmesi, RSI aşırı bölgeye girişi ve seviyede büyük emir duvarı.';
     state.onWalls = (entry) => alerts.onWalls(entry, wallNear);
   }
 
@@ -521,7 +539,6 @@
     ctx.closePath();
   }
 
-  const FONT = 'ui-monospace, "SF Mono", Menlo, monospace';
   const dateLabel = (t, withHour) => {
     const d = new Date(t);
     const day = d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
@@ -532,6 +549,8 @@
     const entry = state.assets.get(state.selected);
     if (!entry.candles || !entry.analysis) return;
     const { asset, analysis: a } = entry;
+    const C = cssColors();
+    const FONT = C.mono || 'ui-monospace, monospace';
     const isDaily = state.timeframe === 'daily';
     const series = isDaily ? entry.candles.daily : entry.candles.intraday;
     const count = CHART_BARS[state.timeframe];
@@ -550,11 +569,9 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    const axisWidth = 78, axisHeight = 22, top = 8, rsiGap = 14;
+    const axisWidth = 84, axisHeight = 24, top = 10;
     const plotW = width - axisWidth;
-    const rsiH = Math.round((height - axisHeight - top) * 0.22);
-    const plotH = height - axisHeight - top - rsiH - rsiGap;
-    const rsiTop = top + plotH + rsiGap;
+    const plotH = height - axisHeight - top;
 
     // Y range: candles plus the two nearest levels on each side (within 25%)
     let lo = Math.min(...bars.map((c) => c.low));
@@ -565,7 +582,7 @@
         hi = Math.max(hi, l.price);
       }
     }
-    const pad = (hi - lo) * 0.05;
+    const pad = (hi - lo) * 0.06;
     lo -= pad;
     hi += pad;
 
@@ -574,55 +591,54 @@
     const x = (i) => i * barW + barW / 2;
 
     // Grid + price axis
-    const step = niceStep((hi - lo) / 6);
+    const step = niceStep((hi - lo) / 5);
     const axisDecimals = step >= 1 ? 0 : step >= 0.01 ? 2 : 4;
     ctx.font = `11px ${FONT}`;
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 1;
     for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
       const yy = Math.round(y(v)) + 0.5;
-      ctx.strokeStyle = COLORS.grid;
+      ctx.strokeStyle = C.grid;
       ctx.beginPath();
       ctx.moveTo(0, yy);
       ctx.lineTo(plotW, yy);
       ctx.stroke();
-      ctx.fillStyle = COLORS.axis;
-      ctx.fillText(fmt(v, axisDecimals), plotW + 8, yy);
+      ctx.fillStyle = C.fg3;
+      ctx.fillText(fmt(v, axisDecimals), plotW + 12, yy);
     }
 
     // Time axis
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'center';
-    const every = Math.ceil(bars.length / Math.max(3, Math.min(7, Math.floor(plotW / 90))));
+    const every = Math.ceil(bars.length / Math.max(3, Math.min(7, Math.floor(plotW / 100))));
     bars.forEach((c, i) => {
-      if (i % every === 0) ctx.fillText(dateLabel(c.time, !isDaily), x(i), height - 6);
+      if (i % every === 0 && i > 0) ctx.fillText(dateLabel(c.time, !isDaily), x(i), height - 6);
     });
     ctx.textAlign = 'left';
 
-    // Level lines (labels drawn last)
-    const labels = [{ y: y(price), color: COLORS.text, text: fmt(price, asset.decimals), current: true }];
+    // Strong levels as soft dashed lines
+    const labels = [];
     const drawLevel = (level, color, id) => {
       if (level.price < lo || level.price > hi) return;
       const yy = Math.round(y(level.price)) + 0.5;
       ctx.save();
       ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.6;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 4]);
+      ctx.globalAlpha = 0.45;
+      ctx.setLineDash([3, 4]);
       ctx.beginPath();
       ctx.moveTo(0, yy);
       ctx.lineTo(plotW, yy);
       ctx.stroke();
       ctx.restore();
-      labels.push({ y: yy, color, text: `${id} ${fmt(level.price, asset.decimals)}` });
+      labels.push({ y: yy, color, text: id });
     };
-    a.resistance.forEach((l, i) => drawLevel(l, COLORS.down, `R${i + 1}`));
-    a.support.forEach((l, i) => drawLevel(l, COLORS.up, `S${i + 1}`));
+    a.resistance.forEach((l, i) => drawLevel(l, C.down, `R${i + 1}`));
+    a.support.forEach((l, i) => drawLevel(l, C.up, `S${i + 1}`));
 
     // Candles
-    const bodyW = Math.max(1, Math.min(9, barW * 0.62));
+    const bodyW = Math.max(1.5, Math.min(8, barW * 0.6));
     bars.forEach((c, i) => {
-      const color = c.close >= c.open ? COLORS.up : COLORS.down;
+      const color = c.close >= c.open ? C.up : C.down;
       const cx = Math.round(x(i)) + 0.5;
       ctx.strokeStyle = color;
       ctx.fillStyle = color;
@@ -632,13 +648,15 @@
       ctx.stroke();
       const bodyTop = y(Math.max(c.open, c.close));
       const bodyBottom = y(Math.min(c.open, c.close));
-      ctx.fillRect(x(i) - bodyW / 2, bodyTop, bodyW, Math.max(1, bodyBottom - bodyTop));
+      roundedRect(ctx, x(i) - bodyW / 2, bodyTop, bodyW, Math.max(1.5, bodyBottom - bodyTop), Math.min(1.5, bodyW / 3));
+      ctx.fill();
     });
 
     // Moving averages
     const drawLine = (values, color) => {
       ctx.strokeStyle = color;
-      ctx.lineWidth = 1.25;
+      ctx.lineWidth = 1.75;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       let started = false;
       values.forEach((v, i) => {
@@ -648,46 +666,14 @@
       });
       ctx.stroke();
     };
-    drawLine(sma20, COLORS.sma20);
-    drawLine(sma50, COLORS.sma50);
-
-    // RSI pane
-    const rsiValues = Analysis.rsi(closes, 14).slice(-count);
-    const ry = (v) => rsiTop + (100 - v) / 100 * rsiH;
-    ctx.fillStyle = 'rgba(163,161,153,.04)';
-    ctx.fillRect(0, ry(70), plotW, ry(30) - ry(70));
-    ctx.font = `10.5px ${FONT}`;
-    ctx.textBaseline = 'middle';
-    for (const level of [30, 50, 70]) {
-      const yy = Math.round(ry(level)) + 0.5;
-      ctx.save();
-      ctx.strokeStyle = COLORS.grid;
-      ctx.setLineDash(level === 50 ? [2, 4] : []);
-      ctx.beginPath();
-      ctx.moveTo(0, yy);
-      ctx.lineTo(plotW, yy);
-      ctx.stroke();
-      ctx.restore();
-      ctx.fillStyle = COLORS.axis;
-      ctx.fillText(String(level), plotW + 8, yy);
-    }
-    ctx.fillText('RSI 14', 6, rsiTop + 8);
-    ctx.strokeStyle = COLORS.rsi;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    let rsiStarted = false;
-    rsiValues.forEach((v, i) => {
-      if (v == null) return;
-      if (rsiStarted) ctx.lineTo(x(i), ry(v));
-      else { ctx.moveTo(x(i), ry(v)); rsiStarted = true; }
-    });
-    ctx.stroke();
+    drawLine(sma20, C.sma20);
+    drawLine(sma50, C.sma50);
 
     // Current price line
     const py = Math.round(y(price)) + 0.5;
     ctx.save();
-    ctx.strokeStyle = COLORS.text;
-    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = C.fg;
+    ctx.globalAlpha = 0.35;
     ctx.setLineDash([2, 3]);
     ctx.beginPath();
     ctx.moveTo(0, py);
@@ -697,41 +683,32 @@
 
     // Hover crosshair
     if (hoverIndex != null) {
-      ctx.strokeStyle = 'rgba(232,230,224,.2)';
+      ctx.save();
+      ctx.strokeStyle = C.fg;
+      ctx.globalAlpha = 0.18;
       ctx.beginPath();
       ctx.moveTo(x(hoverIndex), top);
-      ctx.lineTo(x(hoverIndex), rsiTop + rsiH);
+      ctx.lineTo(x(hoverIndex), top + plotH);
       ctx.stroke();
+      ctx.restore();
     }
 
-    // Axis labels: current price stays put, others are pushed apart (min 20px)
-    labels.sort((p, q) => p.y - q.y);
-    const anchor = labels.findIndex((l) => l.current);
-    labels[anchor].labelY = labels[anchor].y;
-    for (let i = anchor + 1; i < labels.length; i++) labels[i].labelY = Math.max(labels[i].y, labels[i - 1].labelY + 20);
-    for (let i = anchor - 1; i >= 0; i--) labels[i].labelY = Math.min(labels[i].y, labels[i + 1].labelY - 20);
-
+    // Level tags at the left edge (older bars, less overlap), current price pill on the axis
+    ctx.font = `500 10px ${FONT}`;
     ctx.textBaseline = 'middle';
     for (const l of labels) {
-      if (Math.abs(l.labelY - l.y) > 1) {
-        ctx.save();
-        ctx.strokeStyle = l.color;
-        ctx.globalAlpha = 0.6;
-        ctx.beginPath();
-        ctx.moveTo(plotW - 6, l.y);
-        ctx.lineTo(plotW + 2, l.labelY);
-        ctx.stroke();
-        ctx.restore();
-      }
-      ctx.fillStyle = l.current ? l.color : COLORS.bg;
-      roundedRect(ctx, plotW + 2, l.labelY - 9, axisWidth - 4, 18, 2);
-      ctx.fill();
-      ctx.fillStyle = l.current ? COLORS.bg : l.color;
-      ctx.font = `${l.current ? 600 : 400} 10.5px ${FONT}`;
-      ctx.fillText(l.text, plotW + 6, l.labelY);
+      if (Math.abs(l.y - py) < 12) continue;
+      ctx.fillStyle = l.color;
+      ctx.fillText(l.text, 2, l.y - 7);
     }
+    ctx.fillStyle = C.fg;
+    roundedRect(ctx, plotW + 4, py - 11, axisWidth - 6, 22, 7);
+    ctx.fill();
+    ctx.fillStyle = C.card;
+    ctx.font = `600 11px ${FONT}`;
+    ctx.fillText(fmt(price, asset.decimals), plotW + 12, py);
 
-    chartGeometry = { bars, sma20, sma50, rsi: rsiValues, barW, plotW, decimals: asset.decimals, isDaily };
+    chartGeometry = { bars, barW, plotW, decimals: asset.decimals, isDaily };
   }
 
   function onChartHover(e) {
@@ -748,52 +725,43 @@
       return;
     }
 
-    const i = Math.max(0, Math.min(g.bars.length - 1, Math.floor(mx / g.barW)));
+    const i = clamp(Math.floor(mx / g.barW), 0, g.bars.length - 1);
     drawChart(i);
 
     const c = g.bars[i];
     const date = new Date(c.time).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
     const hour = g.isDaily ? '' : ` ${String(new Date(c.time).getHours()).padStart(2, '0')}:00`;
-    const row = (label, value) => `<div class="tooltip__row"><span class="muted">${label}</span><span>${value}</span></div>`;
+    const row = (label, value) => `<div class="tooltip__row"><span>${label}</span><b>${value}</b></div>`;
     const change = (c.close / c.open - 1) * 100;
 
     tooltip.innerHTML = [
-      `<div class="muted" style="margin-bottom:4px">${date}${hour}</div>`,
+      `<div class="tooltip__date">${date}${hour}</div>`,
       row('Açılış', fmt(c.open, g.decimals)),
       row('Yüksek', fmt(c.high, g.decimals)),
       row('Düşük', fmt(c.low, g.decimals)),
       row('Kapanış', fmt(c.close, g.decimals)),
       row('Değişim', `<span class="${tone(change)}">${fmtPct(change)}</span>`),
-      g.sma20[i] != null ? row('SMA20', fmt(g.sma20[i], g.decimals)) : '',
-      g.sma50[i] != null ? row('SMA50', fmt(g.sma50[i], g.decimals)) : '',
-      g.rsi[i] != null ? row('RSI 14', fmt(g.rsi[i], 1)) : '',
     ].join('');
     tooltip.style.display = 'block';
 
     const left = mx + 16 + tooltip.offsetWidth > rect.width ? mx - tooltip.offsetWidth - 16 : mx + 16;
     tooltip.style.left = `${left}px`;
-    tooltip.style.top = `${Math.max(8, Math.min(my - 40, rect.height - tooltip.offsetHeight - 8))}px`;
+    tooltip.style.top = `${clamp(my - 40, 8, rect.height - tooltip.offsetHeight - 8)}px`;
   }
 
   // --- Boot ---
-
-  function tick() {
-    $('clock').textContent = new Date().toLocaleTimeString(LOCALE);
-  }
 
   bindAlertEvents();
   renderNotifyToggle();
   renderAlertsHistory();
   bindEvents();
-  renderOverview();
-  renderDetailHeader();
-  tick();
-  setInterval(tick, 1000);
+  renderMarkets();
+  renderHero();
   setInterval(renderWatchlist, 5 * 1000);
   connect('spot');
   connect('futures');
-  startLiquidations();
   setInterval(refreshDepth, DEPTH_REFRESH_MS);
   refresh();
   setInterval(refresh, REFRESH_MS);
+  document.fonts?.ready.then(() => drawChart());
 })();

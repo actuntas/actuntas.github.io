@@ -1,65 +1,9 @@
-// Market structure: liquidations and order book walls.
+// Order book depth and wall detection.
 (function (global) {
   'use strict';
 
-  const LIQUIDATION_STREAM = 'wss://fstream.binance.com/market/stream?streams=!forceOrder@arr';
   const SPOT_API = 'https://api.binance.com/api/v3';
   const FUTURES_API = 'https://fapi.binance.com';
-  const LIQUIDATION_RETENTION_MS = 24 * 60 * 60 * 1000;
-
-  // --- Liquidations ---
-
-  // Binance pushes at most one liquidation per symbol per second, so totals are a lower bound.
-  function createLiquidationFeed(symbols, { onEvent, onStatus }) {
-    const tracked = new Set(symbols);
-    const events = new Map(symbols.map((s) => [s, []]));
-    let delay = 1000;
-
-    function connect() {
-      const ws = new WebSocket(LIQUIDATION_STREAM);
-      ws.onopen = () => { delay = 1000; onStatus?.(true); };
-      ws.onmessage = (e) => {
-        const o = JSON.parse(e.data).data?.o;
-        if (!o || !tracked.has(o.s)) return;
-        const event = {
-          time: o.T,
-          // SELL order = long position liquidated
-          side: o.S === 'SELL' ? 'long' : 'short',
-          price: +o.ap,
-          usd: +o.z * +o.ap,
-        };
-        const list = events.get(o.s);
-        list.push(event);
-        const cutoff = Date.now() - LIQUIDATION_RETENTION_MS;
-        while (list.length && list[0].time < cutoff) list.shift();
-        onEvent?.(o.s, event);
-      };
-      ws.onclose = () => {
-        onStatus?.(false);
-        setTimeout(connect, delay);
-        delay = Math.min(delay * 2, 30000);
-      };
-      ws.onerror = () => ws.close();
-    }
-    connect();
-
-    function summary(symbol, windowMs) {
-      const since = Date.now() - windowMs;
-      let long = 0, short = 0, count = 0;
-      for (const e of events.get(symbol) ?? []) {
-        if (e.time < since) continue;
-        count++;
-        if (e.side === 'long') long += e.usd; else short += e.usd;
-      }
-      return { long, short, count };
-    }
-
-    return {
-      startedAt: Date.now(),
-      summary,
-      recent: (symbol, n = 8) => (events.get(symbol) ?? []).slice(-n).reverse(),
-    };
-  }
 
   // --- Order book ---
 
@@ -125,5 +69,5 @@
     };
   }
 
-  global.MarketLayers = { createLiquidationFeed, loadDepth, findWalls };
+  global.MarketLayers = { loadDepth, findWalls };
 })(globalThis);

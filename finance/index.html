@@ -5,21 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.binance.com https://fapi.binance.com wss://stream.binance.com:9443 wss://fstream.binance.com; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://api.binance.com https://fapi.binance.com wss://stream.binance.com:9443 wss://fstream.binance.com; base-uri 'none'; form-action 'none'">
   <title>Piyasa</title>
   <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="css/app.css">
+  <script src="js/theme.js"></script>
 </head>
 <body>
 
-  <header class="bar">
-    <div class="wrap bar__inner">
-      <span class="brand">Piyasa</span>
-      <div class="bar__right">
-        <span class="live" id="live" title="Canlı veri bağlantısı">bağlanıyor</span>
-        <span class="mono dim" id="clock"></span>
-        <button type="button" class="link-btn" id="alerts-toggle" aria-expanded="false" aria-controls="alerts-drawer">
-          Alarmlar<span class="count" id="alerts-count" hidden></span>
+  <header class="top">
+    <div class="wrap top__inner">
+      <div class="logo">
+        <span class="logo__mark" aria-hidden="true"></span>
+        <span>Piyasa</span>
+      </div>
+      <div class="top__right">
+        <span class="live" id="live">Bağlanıyor</span>
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Temayı değiştir">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="alerts-toggle" aria-label="Alarmlar" aria-expanded="false" aria-controls="alerts-drawer">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"/></svg>
+          <span class="dot-count" id="alerts-count" hidden></span>
         </button>
       </div>
     </div>
@@ -27,92 +37,75 @@
 
   <aside class="drawer" id="alerts-drawer" aria-label="Alarmlar" hidden>
     <div class="drawer__head">
-      <span class="drawer__title">Alarmlar</span>
-      <div class="drawer__actions">
-        <button type="button" class="link-btn" id="notify-toggle">Bildirim</button>
-        <button type="button" class="link-btn" id="alerts-clear">Temizle</button>
-        <button type="button" class="link-btn" id="alerts-close" aria-label="Kapat">Kapat</button>
-      </div>
+      <h2>Alarmlar</h2>
+      <button type="button" class="icon-btn" id="alerts-close" aria-label="Kapat">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="drawer__actions">
+      <button type="button" class="chip-btn" id="notify-toggle">Bildirimleri aç</button>
+      <button type="button" class="chip-btn" id="alerts-clear">Geçmişi temizle</button>
     </div>
     <div class="drawer__body">
-      <h3 class="label">Güçlü seviyelere uzaklık <span class="dim">(ATR)</span></h3>
-      <div id="watchlist"></div>
-      <h3 class="label">Geçmiş</h3>
+      <h3 class="drawer__label">Güçlü seviyelere uzaklık</h3>
+      <div class="watchlist" id="watchlist"></div>
+      <h3 class="drawer__label">Son alarmlar</h3>
       <div id="alerts-history"></div>
-      <p class="note" id="alerts-rules"></p>
+      <p class="drawer__note" id="alerts-rules"></p>
     </div>
   </aside>
+  <div class="scrim" id="scrim" hidden></div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
   <main class="wrap">
 
-    <section class="block table-scroll">
-      <table class="assets mono">
-        <thead>
-          <tr>
-            <th scope="col">Varlık</th><th scope="col">Fiyat</th><th scope="col">24s</th><th scope="col">7g</th>
-            <th scope="col">30g</th><th scope="col">Trend</th><th scope="col">RSI</th><th scope="col">Fonlama</th>
-          </tr>
-        </thead>
-        <tbody id="overview"></tbody>
-      </table>
-    </section>
+    <nav class="markets" id="markets" aria-label="Varlıklar"></nav>
 
-    <section class="block detail">
-      <div class="detail__head">
+    <section class="hero card">
+      <div class="hero__head">
         <div>
-          <h1 class="detail__name" id="detail-name"></h1>
-          <div class="detail__sub dim" id="detail-sub"></div>
+          <div class="hero__name"><span id="detail-name"></span><span class="tag" id="detail-tag"></span></div>
+          <div class="hero__quote">
+            <span class="hero__price" id="detail-price">-</span>
+            <span class="pill" id="detail-change"></span>
+          </div>
+          <div class="day-range" id="day-range"></div>
         </div>
-        <div class="detail__quote">
-          <span class="detail__price mono" id="detail-price">-</span>
-          <span class="detail__change mono" id="detail-change"></span>
+        <div class="seg" id="timeframe" role="group" aria-label="Zaman dilimi">
+          <button type="button" data-timeframe="intraday" aria-pressed="false">4 saat</button>
+          <button type="button" data-timeframe="daily" aria-pressed="true">Günlük</button>
         </div>
       </div>
-
-      <dl class="figures" id="stats"></dl>
-
-      <div class="chart-row">
-        <div class="chart-col">
-          <div class="chart-tools">
-            <div class="legend dim">
-              <span><i style="background:var(--sma20)"></i>SMA20</span>
-              <span><i style="background:var(--sma50)"></i>SMA50</span>
-              <span><i class="dashed" style="border-color:var(--down)"></i>direnç</span>
-              <span><i class="dashed" style="border-color:var(--up)"></i>destek</span>
-            </div>
-            <div class="tabs" id="timeframe" role="group" aria-label="Zaman dilimi">
-              <button type="button" data-timeframe="intraday" aria-pressed="false">4s</button>
-              <button type="button" data-timeframe="daily" aria-pressed="true">1g</button>
-            </div>
-          </div>
-          <div class="chart">
-            <canvas id="chart" aria-label="Fiyat grafiği"></canvas>
-            <div class="tooltip mono" id="tooltip"></div>
+      <div class="hero__body">
+        <div class="chart">
+          <canvas id="chart" aria-label="Fiyat grafiği"></canvas>
+          <div class="tooltip" id="tooltip"></div>
+          <div class="legend">
+            <span><i style="background:var(--sma20)"></i>SMA 20</span>
+            <span><i style="background:var(--sma50)"></i>SMA 50</span>
           </div>
         </div>
-        <div class="levels" id="levels"><p class="dim">Seviyeler hesaplanıyor</p></div>
+        <div class="levels">
+          <h3 class="card__title">Destek ve direnç</h3>
+          <div id="levels"></div>
+        </div>
       </div>
     </section>
 
-    <section class="block cols">
-      <div class="col">
-        <h2 class="label">Vadeli</h2>
+    <section class="stats" id="stats"></section>
+
+    <section class="pair">
+      <div class="card">
+        <h3 class="card__title">Vadeli piyasa</h3>
         <div id="derivatives"></div>
       </div>
-      <div class="col">
-        <h2 class="label">Emir defteri <span class="dim" id="book-updated"></span></h2>
+      <div class="card">
+        <h3 class="card__title">Emir defteri <span class="card__meta" id="book-updated"></span></h3>
         <div id="orderbook"></div>
-      </div>
-      <div class="col">
-        <h2 class="label">Likidasyonlar <span class="dim" id="liq-since"></span></h2>
-        <div id="liquidations"></div>
       </div>
     </section>
 
-    <footer class="foot dim">
-      Veriler Binance'ten canlı alınır. Yatırım tavsiyesi değildir.
-    </footer>
+    <footer class="foot">Veriler Binance'ten canlı alınır. Yatırım tavsiyesi değildir.</footer>
   </main>
 
   <script src="js/analysis.js"></script>

@@ -1,4 +1,4 @@
-// Alert engine: detects level approaches/breaks, sharp moves, liquidation spikes,
+// Alert engine: detects level approaches/breaks, sharp moves,
 // funding flips, RSI extremes and order book walls.
 (function (global) {
   'use strict';
@@ -12,9 +12,6 @@
     breakAtr: 0.15,
     sharpMoveAtr: 0.35,
     sharpMoveWindowMs: 15 * 60 * 1000,
-    liquidationWindowMs: 5 * 60 * 1000,
-    liquidationMinUsd: 250000,
-    liquidationOiShare: 0.0005,
     fundingFlipMinPct: 0.002,
   };
 
@@ -22,7 +19,6 @@
     approach: 4 * 3600000,
     break: 6 * 3600000,
     move: 30 * 60000,
-    liquidation: 30 * 60000,
     funding: 8 * 3600000,
     rsi: 12 * 3600000,
     wall: 6 * 3600000,
@@ -147,20 +143,6 @@
       s.rsiZone = zone;
     }
 
-    function onLiquidations(entry, feed) {
-      const { asset, derivatives: d } = entry;
-      const w = feed.summary(asset.symbol, RULES.liquidationWindowMs);
-      const threshold = Math.max(RULES.liquidationMinUsd, (d?.openInterest ?? 0) * RULES.liquidationOiShare);
-      const total = w.long + w.short;
-      if (total < threshold) return;
-      const dominant = w.long >= w.short ? 'long' : 'short';
-      fire('liquidation', asset.symbol, {
-        symbol: asset.symbol, code: asset.code, severity: 'high',
-        title: `${asset.code} likidasyon dalgası: ${format.usd(total)} / 5 dk`,
-        body: `Long ${format.usd(w.long)}, short ${format.usd(w.short)}. Ağırlık ${dominant === 'long' ? 'long kapanışlarda: zorunlu satış baskısı' : 'short kapanışlarda: zorunlu alım (sıkışma)'}.`,
-      });
-    }
-
     function onWalls(entry, wallNear) {
       const { asset, analysis: a } = entry;
       if (!a || !entry.walls) return;
@@ -190,7 +172,7 @@
       rules: RULES,
       history: () => store.history,
       clear: () => { store.history = []; save(); },
-      onPrice, onRefresh, onLiquidations, onWalls, watchlist,
+      onPrice, onRefresh, onWalls, watchlist,
     };
   }
 
