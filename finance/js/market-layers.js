@@ -1,4 +1,4 @@
-// Market structure: liquidations, order book walls, cross-asset ratios.
+// Market structure: liquidations and order book walls.
 (function (global) {
   'use strict';
 
@@ -125,37 +125,5 @@
     };
   }
 
-  // --- Ratios ---
-
-  async function loadGoldReference() {
-    const res = await fetch(`${FUTURES_API}/fapi/v1/premiumIndex?symbol=XAUUSDT`);
-    if (!res.ok) throw new Error(`${res.status} XAUUSDT`);
-    const j = await res.json();
-    return { mark: +j.markPrice, index: +j.indexPrice };
-  }
-
-  // Daily ratio series aligned on candle open time.
-  function ratioSeries(numerator, denominator) {
-    const byTime = new Map(denominator.map((c) => [c.time, c.close]));
-    return numerator.filter((c) => byTime.has(c.time)).map((c) => ({ time: c.time, value: c.close / byTime.get(c.time) }));
-  }
-
-  function describeRatio(series, current) {
-    if (!series.length || !Number.isFinite(current)) return null;
-    const lastYear = series.slice(-365);
-    const values = lastYear.map((x) => x.value);
-    const below = values.filter((v) => v < current).length;
-    const monthAgo = series[Math.max(0, series.length - 31)]?.value;
-    return {
-      current,
-      percentile: values.length ? below / values.length : null,
-      change30d: monthAgo ? (current / monthAgo - 1) * 100 : null,
-      min: Math.min(...values),
-      max: Math.max(...values),
-      days: values.length,
-      sparkline: lastYear.map((x) => x.value).concat(current),
-    };
-  }
-
-  global.MarketLayers = { createLiquidationFeed, loadDepth, findWalls, loadGoldReference, ratioSeries, describeRatio };
+  global.MarketLayers = { createLiquidationFeed, loadDepth, findWalls };
 })(globalThis);

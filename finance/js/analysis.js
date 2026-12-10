@@ -1,4 +1,4 @@
-// Technical analysis engine: indicators, confluence levels, rule-based setups.
+// Technical analysis engine: indicators and confluence levels.
 (function (global) {
   'use strict';
 
@@ -149,7 +149,7 @@
 
   // --- Main analysis ---
 
-  // `intraday` may be null (backtests): 4h inputs then fall back to daily data.
+  // `intraday` may be null: 4h inputs then fall back to daily data.
   function analyze(daily, intraday, price) {
     const closes = daily.map((c) => c.close);
     const intradayCloses = intraday ? intraday.map((c) => c.close) : closes;
@@ -241,117 +241,6 @@
     return 'Yatay';
   }
 
-  // --- Setups ---
-
-  const MIN_TRIGGER_STRENGTH = 2.5;
-  const MIN_REWARD_RISK = 1.2;
-
-  // Rule-based setups around the nearest strong levels. Not advice.
-  function setups(a) {
-    const strongIndex = (arr) => Math.max(0, arr.findIndex((l) => l.strength >= MIN_TRIGGER_STRENGTH));
-    const res = a.resistance.slice(strongIndex(a.resistance));
-    const sup = a.support.slice(strongIndex(a.support));
-    if (!res.length || !sup.length) return [];
-
-    const k = a.atr;
-    const r1 = res[0].price, r2 = res[1]?.price ?? r1 + k * 1.5, r3 = res[2]?.price ?? r2 + k;
-    const s1 = sup[0].price, s2 = sup[1]?.price ?? s1 - k * 1.5, s3 = sup[2]?.price ?? s2 - k;
-    const up = a.trendScore > 0, down = a.trendScore < 0;
-
-    const list = [
-      { id: 'breakout', side: 'long', withTrend: up, entry: r1 + k * 0.1, stop: r1 - k * 0.8, target1: r2, target2: r3 },
-      { id: 'bounce', side: 'long', withTrend: up, entry: s1 + k * 0.15, stop: s1 - k * 0.6, target1: r1, target2: r2 },
-      { id: 'breakdown', side: 'short', withTrend: down, entry: s1 - k * 0.1, stop: s1 + k * 0.8, target1: s2, target2: s3 },
-      { id: 'rejection', side: 'short', withTrend: down, entry: r1 - k * 0.15, stop: r1 + k * 0.6, target1: s1, target2: s2 },
-    ];
-
-    return list
-      .map((s) => {
-        const rewardRisk = Math.abs(s.target1 - s.entry) / Math.abs(s.entry - s.stop);
-        return { ...s, rewardRisk, viable: rewardRisk >= MIN_REWARD_RISK };
-      })
-      .sort((x, y) => (y.withTrend - x.withTrend) || (y.rewardRisk - x.rewardRisk));
-  }
-
-  // --- Backtest ---
-
-  const BACKTEST = {
-    window: 400,     // candles fed to analyze() per step
-    warmup: 120,     // first evaluated day
-    entryDays: 3,    // pending order lifetime
-    maxHoldDays: 20, // time stop
-  };
-
-  // Walk-forward test of setups() on daily candles. Same-bar stop and target counts as a loss.
-  function backtest(daily) {
-    const trades = [];
-    const busyUntil = {};
-
-    for (let t = BACKTEST.warmup; t < daily.length - 1; t++) {
-      const window = daily.slice(Math.max(0, t - BACKTEST.window + 1), t + 1);
-      const price = daily[t].close;
-      const plan = setups(analyze(window, null, price));
-
-      for (const s of plan) {
-        if ((busyUntil[s.id] ?? -1) >= t) continue;
-
-        const above = s.entry > price;
-        let fill = -1;
-        for (let k = t + 1; k <= Math.min(daily.length - 1, t + BACKTEST.entryDays); k++) {
-          if (above ? daily[k].high >= s.entry : daily[k].low <= s.entry) { fill = k; break; }
-        }
-        if (fill < 0) continue;
-
-        const isLong = s.side === 'long';
-        const risk = Math.abs(s.entry - s.stop);
-        const lastBar = Math.min(daily.length - 1, fill + BACKTEST.maxHoldDays);
-        let r = null, exit = -1, reason = null;
-
-        for (let k = fill; k <= lastBar; k++) {
-          const c = daily[k];
-          const hitStop = isLong ? c.low <= s.stop : c.high >= s.stop;
-          const hitTarget = isLong ? c.high >= s.target1 : c.low <= s.target1;
-          if (hitStop) { r = -1; exit = k; reason = 'stop'; break; }
-          if (hitTarget) { r = s.rewardRisk; exit = k; reason = 'target'; break; }
-        }
-        if (r === null) {
-          if (lastBar === daily.length - 1 && lastBar - fill < BACKTEST.maxHoldDays) continue; // still open
-          r = ((daily[lastBar].close - s.entry) / risk) * (isLong ? 1 : -1);
-          exit = lastBar;
-          reason = 'time';
-        }
-
-        busyUntil[s.id] = exit;
-        trades.push({ id: s.id, r, reason, withTrend: s.withTrend, viable: s.viable, time: daily[fill].time });
-      }
-    }
-
-    const summarize = (list) => {
-      const wins = list.filter((x) => x.r > 0);
-      const grossWin = wins.reduce((s, x) => s + x.r, 0);
-      const grossLoss = -list.filter((x) => x.r <= 0).reduce((s, x) => s + x.r, 0);
-      const totalR = list.reduce((s, x) => s + x.r, 0);
-      return {
-        count: list.length,
-        winRate: list.length ? wins.length / list.length : null,
-        avgR: list.length ? totalR / list.length : null,
-        totalR,
-        profitFactor: grossLoss > 0 ? grossWin / grossLoss : null,
-      };
-    };
-
-    const ids = ['breakout', 'bounce', 'breakdown', 'rejection'];
-    return {
-      days: daily.length - BACKTEST.warmup,
-      from: daily[BACKTEST.warmup]?.time ?? null,
-      to: daily[daily.length - 1]?.time ?? null,
-      bySetup: Object.fromEntries(ids.map((id) => [id, summarize(trades.filter((x) => x.id === id))])),
-      bySetupFiltered: Object.fromEntries(ids.map((id) => [id, summarize(trades.filter((x) => x.id === id && x.viable && x.withTrend))])),
-      all: summarize(trades),
-      filtered: summarize(trades.filter((x) => x.viable && x.withTrend)),
-    };
-  }
-
   // --- Data ---
 
   const toCandles = (rows) => rows.map((r) => ({
@@ -371,11 +260,6 @@
       fetchJson(`${base}?symbol=${symbol}&interval=4h&limit=500`),
     ]);
     return { daily: toCandles(daily), intraday: toCandles(intraday) };
-  }
-
-  async function loadDailyHistory(symbol, market, limit = 1000) {
-    const base = market === 'spot' ? `${SPOT_API}/klines` : `${FUTURES_API}/fapi/v1/klines`;
-    return toCandles(await fetchJson(`${base}?symbol=${symbol}&interval=1d&limit=${limit}`));
   }
 
   async function loadTicker24h(symbol, market) {
@@ -408,7 +292,7 @@
 
   global.Analysis = {
     sma, ema, rsi, atr,
-    analyze, trendLabel, setups, backtest,
-    loadCandles, loadDailyHistory, loadTicker24h, loadDerivatives,
+    analyze, trendLabel,
+    loadCandles, loadTicker24h, loadDerivatives,
   };
 })(globalThis);

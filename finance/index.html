@@ -5,149 +5,117 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.binance.com https://fapi.binance.com wss://stream.binance.com:9443 wss://fstream.binance.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
-  <title>Piyasa Masası</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.binance.com https://fapi.binance.com wss://stream.binance.com:9443 wss://fstream.binance.com; base-uri 'none'; form-action 'none'">
+  <title>Piyasa</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 
-  <header class="topbar">
-    <div class="container">
-      <div class="brand">Piyasa Masası</div>
-      <nav class="ticker-tape" id="ticker-tape" aria-label="Varlıklar"></nav>
-      <button type="button" class="alerts-toggle" id="alerts-toggle" aria-expanded="false" aria-controls="alerts-drawer">
-        Alarmlar <span class="alerts-toggle__count" id="alerts-count" hidden></span>
-      </button>
-      <div class="status">
-        <span><i class="status__dot" id="status-spot"></i>Spot</span>
-        <span><i class="status__dot" id="status-futures"></i>Vadeli</span>
-        <span class="num" id="clock"></span>
+  <header class="bar">
+    <div class="wrap bar__inner">
+      <span class="brand">Piyasa</span>
+      <div class="bar__right">
+        <span class="live" id="live" title="Canlı veri bağlantısı">bağlanıyor</span>
+        <span class="mono dim" id="clock"></span>
+        <button type="button" class="link-btn" id="alerts-toggle" aria-expanded="false" aria-controls="alerts-drawer">
+          Alarmlar<span class="count" id="alerts-count" hidden></span>
+        </button>
       </div>
     </div>
   </header>
 
   <aside class="drawer" id="alerts-drawer" aria-label="Alarmlar" hidden>
     <div class="drawer__head">
-      <b>Alarmlar</b>
+      <span class="drawer__title">Alarmlar</span>
       <div class="drawer__actions">
-        <button type="button" class="btn" id="notify-toggle">Masaüstü bildirimi</button>
-        <button type="button" class="btn" id="alerts-clear">Temizle</button>
-        <button type="button" class="btn btn--icon" id="alerts-close" aria-label="Kapat">✕</button>
+        <button type="button" class="link-btn" id="notify-toggle">Bildirim</button>
+        <button type="button" class="link-btn" id="alerts-clear">Temizle</button>
+        <button type="button" class="link-btn" id="alerts-close" aria-label="Kapat">Kapat</button>
       </div>
     </div>
     <div class="drawer__body">
-      <div class="drawer__section">İzlenen güçlü seviyeler <small class="subtle">(mesafe ATR cinsinden)</small></div>
+      <h3 class="label">Güçlü seviyelere uzaklık <span class="dim">(ATR)</span></h3>
       <div id="watchlist"></div>
-      <div class="drawer__section">Geçmiş</div>
+      <h3 class="label">Geçmiş</h3>
       <div id="alerts-history"></div>
-      <p class="drawer__note" id="alerts-rules"></p>
+      <p class="note" id="alerts-rules"></p>
     </div>
   </aside>
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
-  <main class="container">
+  <main class="wrap">
 
-    <section class="macro">
-      <div class="card event" id="key-event"></div>
-      <div class="card" id="calendar"></div>
-    </section>
-
-    <h2 class="section-title">Gündem <small>Son 48 saatte en çok öne çıkan konular</small></h2>
-    <section class="themes" id="themes"></section>
-
-    <h2 class="section-title">Genel bakış</h2>
-    <section class="card table-scroll">
-      <table class="overview num">
+    <section class="block table-scroll">
+      <table class="assets mono">
         <thead>
           <tr>
-            <th scope="col">Varlık</th><th scope="col">Fiyat</th><th scope="col">24s</th><th scope="col">7g</th><th scope="col">30g</th>
-            <th scope="col">Trend</th><th scope="col">RSI (G)</th><th scope="col">Fonlama</th>
-            <th scope="col">Güçlü direnç</th><th scope="col">Güçlü destek</th>
+            <th scope="col">Varlık</th><th scope="col">Fiyat</th><th scope="col">24s</th><th scope="col">7g</th>
+            <th scope="col">30g</th><th scope="col">Trend</th><th scope="col">RSI</th><th scope="col">Fonlama</th>
           </tr>
         </thead>
         <tbody id="overview"></tbody>
       </table>
     </section>
 
-    <section class="detail-header">
-      <div>
-        <div class="detail-header__name" id="detail-name"></div>
-        <div><span class="detail-header__price num" id="detail-price">—</span><span class="detail-header__change num" id="detail-change"></span></div>
-      </div>
-      <div class="segmented" id="timeframe" role="group" aria-label="Zaman dilimi">
-        <button type="button" data-timeframe="intraday" aria-pressed="false">4 saat</button>
-        <button type="button" data-timeframe="daily" aria-pressed="true">Günlük</button>
-      </div>
-    </section>
-
-    <section class="chart-layout">
-      <div class="card">
-        <div class="chart">
-          <canvas id="chart" aria-label="Fiyat grafiği"></canvas>
-          <div class="tooltip num" id="tooltip"></div>
+    <section class="block detail">
+      <div class="detail__head">
+        <div>
+          <h1 class="detail__name" id="detail-name"></h1>
+          <div class="detail__sub dim" id="detail-sub"></div>
         </div>
-        <div class="chart__legend">
-          <span><i style="background:var(--series-1)"></i>SMA20</span>
-          <span><i style="background:var(--series-2)"></i>SMA50</span>
-          <span><i class="is-dashed" style="border-color:var(--down)"></i>Direnç</span>
-          <span><i class="is-dashed" style="border-color:var(--up)"></i>Destek</span>
-          <span><i style="background:#9887ef"></i>RSI</span>
+        <div class="detail__quote">
+          <span class="detail__price mono" id="detail-price">-</span>
+          <span class="detail__change mono" id="detail-change"></span>
         </div>
       </div>
-      <div class="card levels" id="levels"><div class="placeholder">Seviyeler hesaplanıyor…</div></div>
+
+      <dl class="figures" id="stats"></dl>
+
+      <div class="chart-row">
+        <div class="chart-col">
+          <div class="chart-tools">
+            <div class="legend dim">
+              <span><i style="background:var(--sma20)"></i>SMA20</span>
+              <span><i style="background:var(--sma50)"></i>SMA50</span>
+              <span><i class="dashed" style="border-color:var(--down)"></i>direnç</span>
+              <span><i class="dashed" style="border-color:var(--up)"></i>destek</span>
+            </div>
+            <div class="tabs" id="timeframe" role="group" aria-label="Zaman dilimi">
+              <button type="button" data-timeframe="intraday" aria-pressed="false">4s</button>
+              <button type="button" data-timeframe="daily" aria-pressed="true">1g</button>
+            </div>
+          </div>
+          <div class="chart">
+            <canvas id="chart" aria-label="Fiyat grafiği"></canvas>
+            <div class="tooltip mono" id="tooltip"></div>
+          </div>
+        </div>
+        <div class="levels" id="levels"><p class="dim">Seviyeler hesaplanıyor</p></div>
+      </div>
     </section>
 
-    <section class="stats" id="stats"></section>
-
-    <h2 class="section-title">Veri sinyalleri</h2>
-    <section class="columns-3">
-      <div class="card panel"><h3>Momentum ve trend</h3><div id="signals-technical"></div></div>
-      <div class="card panel"><h3>Vadeli piyasa</h3><div id="derivatives"></div></div>
-      <div class="card panel"><h3>Pozisyonlanma</h3><div id="signals-positioning"></div></div>
+    <section class="block cols">
+      <div class="col">
+        <h2 class="label">Vadeli</h2>
+        <div id="derivatives"></div>
+      </div>
+      <div class="col">
+        <h2 class="label">Emir defteri <span class="dim" id="book-updated"></span></h2>
+        <div id="orderbook"></div>
+      </div>
+      <div class="col">
+        <h2 class="label">Likidasyonlar <span class="dim" id="liq-since"></span></h2>
+        <div id="liquidations"></div>
+      </div>
     </section>
 
-    <h2 class="section-title">Akış ve derinlik</h2>
-    <section class="columns-3">
-      <div class="card panel"><h3>Likidasyonlar <small class="subtle" id="liq-since"></small></h3><div id="liquidations"></div></div>
-      <div class="card panel"><h3>Emir defteri <small class="subtle" id="book-updated"></small></h3><div id="orderbook"></div></div>
-      <div class="card panel"><h3>Oranlar <small class="subtle">1 yıllık aralıkta konum</small></h3><div id="ratios"></div></div>
-    </section>
-
-    <h2 class="section-title">Senaryolar <small>Güçlü seviyelerden kurala dayalı, ATR tabanlı stop</small></h2>
-    <section class="setups" id="setups"></section>
-
-    <h2 class="section-title">Senaryoların geçmiş performansı <small id="backtest-range"></small></h2>
-    <section class="card table-scroll">
-      <table class="overview num">
-        <thead>
-          <tr>
-            <th scope="col">Senaryo</th><th scope="col">İşlem</th><th scope="col">İsabet</th><th scope="col">Ort. R</th>
-            <th scope="col">Toplam R</th><th scope="col">Kâr faktörü</th>
-            <th scope="col">Filtreli işlem</th><th scope="col">Filtreli ort. R</th><th scope="col">Değerlendirme</th>
-          </tr>
-        </thead>
-        <tbody id="backtest"><tr><td colspan="9" class="subtle">Hesaplanıyor…</td></tr></tbody>
-      </table>
-      <p class="table-note">Günlük mumlarla ileriye dönük test: her gün yalnızca o güne kadarki veriyle seviyeler ve senaryolar yeniden hesaplanır. Giriş emri 3 gün geçerlidir; stop ve ilk hedef aynı mumda görülürse işlem zarar sayılır; 20 günde sonuçlanmayan işlem kapanış fiyatından kapatılır. Fitil ve RSI teyit koşulları modellenmemiştir. Filtreli: trend yönünde ve R/R ≥ 1,2 olanlar. R: riske edilen tutarın katı.</p>
-    </section>
-
-    <h2 class="section-title">Haberler ve beklentiler</h2>
-    <section class="news-layout">
-      <div class="card panel"><h3>Öne çıkan başlıklar <small class="subtle">kaynak dilinde</small></h3><div id="news"></div></div>
-      <div class="card panel outlook"><h3>Beklentiler ve izlenecekler <small class="subtle">canlı veriden</small></h3><div id="outlook"></div></div>
-    </section>
-
-    <footer class="footer">
-      <p><b>Yatırım tavsiyesi değildir.</b> Senaryolar fiyat verisine sabit kurallar uygulanarak üretilir ve kişisel risk profilini dikkate almaz.</p>
-      <p>Fiyat, gösterge ve vadeli piyasa verileri Binance’ten canlı alınır (spot: BTC, ETH, SOL, XRP, AVAX, XAUT; vadeli: XAG). Seviyeler beş dakikada bir yeniden hesaplanır. <span id="feed-status"></span></p>
-      <p>Başlıklar Cointelegraph, The Block, Decrypt, CoinDesk, Investing.com, MarketWatch, FXEmpire ve Federal Reserve akışlarından saatlik toplanır; konu ve önem puanına göre sıralanır, benzer haberler birleştirilir. Ekonomik takvim ABD verilerini kapsar. Beklentiler bölümü sayfadaki canlı verilerden üretilir.</p>
-      <p>Yöntem: günlük ve 4 saatlik salınım noktaları, günlük ve haftalık klasik pivotlar, SMA20/50/200, 90 günlük salınımın Fibonacci seviyeleri ve 52 haftalık uçlar 0,3 ATR içinde birleştirilir; güç, çakışan kaynakların ağırlıklı toplamıdır. Senaryolarda yalnızca güçlü seviyeler tetikleyici olarak kullanılır; risk/ödül ilk hedefe göre hesaplanır.</p>
+    <footer class="foot dim">
+      Veriler Binance'ten canlı alınır. Yatırım tavsiyesi değildir.
     </footer>
   </main>
 
   <script src="js/analysis.js"></script>
-  <script src="js/editorial.js"></script>
   <script src="js/market-layers.js"></script>
   <script src="js/alerts.js"></script>
   <script src="js/app.js"></script>

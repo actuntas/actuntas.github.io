@@ -1,5 +1,5 @@
 // Alert engine: detects level approaches/breaks, sharp moves, liquidation spikes,
-// funding flips, RSI extremes, order book walls and upcoming macro events.
+// funding flips, RSI extremes and order book walls.
 (function (global) {
   'use strict';
 
@@ -16,7 +16,6 @@
     liquidationMinUsd: 250000,
     liquidationOiShare: 0.0005,
     fundingFlipMinPct: 0.002,
-    eventLeadMs: 15 * 60 * 1000,
   };
 
   const COOLDOWN_MS = {
@@ -27,7 +26,6 @@
     funding: 8 * 3600000,
     rsi: 12 * 3600000,
     wall: 6 * 3600000,
-    event: 24 * 3600000,
   };
 
   function loadStore() {
@@ -177,18 +175,6 @@
       }
     }
 
-    function onCalendar(keyEvent) {
-      if (!keyEvent?.timeUtc) return;
-      const lead = keyEvent.timeUtc - Date.now();
-      if (lead > 0 && lead <= RULES.eventLeadMs) {
-        fire('event', String(keyEvent.timeUtc), {
-          symbol: null, code: 'MAKRO', severity: 'high',
-          title: `${Math.ceil(lead / 60000)} dk sonra: ${keyEvent.titleText}`,
-          body: keyEvent.expectationText || 'Yüksek etkili veri; oynaklık artabilir, spread açılabilir.',
-        });
-      }
-    }
-
     // Nearest strong level on each side, for the watchlist panel.
     function watchlist(entries) {
       return entries.filter((e) => e.analysis && Number.isFinite(e.livePrice ?? e.analysis.price)).map((e) => {
@@ -204,7 +190,7 @@
       rules: RULES,
       history: () => store.history,
       clear: () => { store.history = []; save(); },
-      onPrice, onRefresh, onLiquidations, onWalls, onCalendar, watchlist,
+      onPrice, onRefresh, onLiquidations, onWalls, watchlist,
     };
   }
 
