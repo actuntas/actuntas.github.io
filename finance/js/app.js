@@ -264,7 +264,7 @@
   function renderHero() {
     const entry = state.assets.get(state.selected);
     const { asset } = entry;
-    $('detail-name').textContent = `${asset.name} · ${asset.code}`;
+    $('detail-name').textContent = asset.name === asset.code ? asset.name : `${asset.name} · ${asset.code}`;
     $('detail-tag').textContent = asset.tag ?? (asset.market === 'spot' ? 'spot' : 'vadeli');
     $('detail-price').textContent = fmt(priceOf(entry), asset.decimals);
     const change = $('detail-change');
@@ -435,9 +435,10 @@
   const alerts = Alerts.create({
     format: { price: fmt, num: fmt, pct: fmtPct, usd: fmtUsd },
     onAlert: (alert) => {
-      showToast(alert);
       notifyDesktop(alert);
+      // The open drawer already lists new alerts; a toast would cover it.
       if ($('alerts-drawer').hidden) {
+        showToast(alert);
         unreadAlerts++;
         renderAlertCount();
       }
@@ -513,6 +514,7 @@
     $('scrim').hidden = !open;
     $('alerts-toggle').setAttribute('aria-expanded', String(open));
     if (open) {
+      $('toasts').replaceChildren();
       unreadAlerts = 0;
       renderAlertCount();
       renderWatchlist();
