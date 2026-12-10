@@ -211,19 +211,37 @@
     </svg>`;
   }
 
+  // Cards are built once and then patched in place, so hover state and
+  // transitions are not reset by every price tick.
+  function buildMarkets() {
+    $('markets').innerHTML = ASSETS.map((asset) => `
+      <button type="button" class="market" data-symbol="${asset.symbol}" aria-pressed="false">
+        <span class="market__top"><span class="market__code">${asset.code}</span><span class="market__change"></span></span>
+        <span class="market__price">-</span>
+        <span class="market__name">${asset.name}</span>
+        <span class="market__spark">${sparkline([], true)}</span>
+      </button>`).join('');
+    for (const el of $('markets').children) state.assets.get(el.dataset.symbol).card = el;
+  }
+
   function renderMarkets() {
-    $('markets').innerHTML = [...state.assets.values()].map((entry) => {
-      const { asset } = entry;
-      const price = priceOf(entry);
+    for (const entry of state.assets.values()) {
+      const { asset, card } = entry;
+      if (!card) continue;
+      card.setAttribute('aria-pressed', String(asset.symbol === state.selected));
+      const change = card.querySelector('.market__change');
+      change.textContent = fmtPct(entry.change24h);
+      change.className = `market__change ${tone(entry.change24h)}`;
+      card.querySelector('.market__price').textContent = fmt(priceOf(entry), asset.decimals);
+
       const closes = entry.candles ? entry.candles.daily.slice(-SPARK_DAYS).map((c) => c.close) : [];
       const monthUp = closes.length > 1 ? closes[closes.length - 1] >= closes[0] : true;
-      return `<button type="button" class="market" data-symbol="${asset.symbol}" aria-pressed="${asset.symbol === state.selected}">
-        <span class="market__top"><span class="market__code">${asset.code}</span><span class="market__change ${tone(entry.change24h)}">${fmtPct(entry.change24h)}</span></span>
-        <span class="market__price">${fmt(price, asset.decimals)}</span>
-        <span class="market__name">${asset.name}</span>
-        ${sparkline(closes, monthUp)}
-      </button>`;
-    }).join('');
+      const svg = sparkline(closes, monthUp);
+      if (svg !== entry.sparkSvg) {
+        entry.sparkSvg = svg;
+        card.querySelector('.market__spark').innerHTML = svg;
+      }
+    }
   }
 
   // --- Detail ---
@@ -755,6 +773,7 @@
   renderNotifyToggle();
   renderAlertsHistory();
   bindEvents();
+  buildMarkets();
   renderMarkets();
   renderHero();
   setInterval(renderWatchlist, 5 * 1000);
