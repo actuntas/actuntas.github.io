@@ -107,6 +107,7 @@
     state.hoverIndex = null;
     renderMarkets();
     renderDetail();
+    renderAlertAssets();
     refreshDepth();
   }
 
@@ -434,9 +435,25 @@
   const escapeText = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let unreadAlerts = 0;
 
+  // Assets the viewer turned alerts off for; their alerts are dropped everywhere.
+  const MUTED_KEY = 'finance.mutedAlerts';
+  const muted = new Set((() => {
+    try { return JSON.parse(localStorage.getItem(MUTED_KEY)) ?? []; } catch { return []; }
+  })());
+  const isMuted = (symbol) => muted.has(symbol);
+
+  function setMuted(symbols) {
+    muted.clear();
+    symbols.forEach((s) => muted.add(s));
+    try { localStorage.setItem(MUTED_KEY, JSON.stringify([...muted])); } catch { /* storage unavailable */ }
+    renderAlertAssets();
+    renderAlertsHistory();
+  }
+
   const alerts = Alerts.create({
     format: { price: fmt, num: fmt, pct: fmtPct, usd: fmtUsd },
     onAlert: (alert) => {
+      if (isMuted(alert.symbol)) return;
       notifyDesktop(alert);
       // The open drawer already lists new alerts; a toast would cover it.
       if ($('alerts-drawer').hidden) {
@@ -494,7 +511,7 @@
   }
 
   function renderAlertsHistory() {
-    $('alerts-history').innerHTML = alerts.history().map((a) => alertHtml(a, '')).join('')
+    $('alerts-history').innerHTML = alerts.history().filter((a) => !isMuted(a.symbol)).map((a) => alertHtml(a, '')).join('')
       || '<p class="empty">Henüz alarm yok. Bir şey olduğunda burada görünecek.</p>';
   }
 
@@ -519,6 +536,14 @@
     }).join('');
   }
 
+  function renderAlertAssets() {
+    $('alert-assets').innerHTML = ASSETS.map((a) =>
+      `<button type="button" class="asset-chip" data-toggle="${a.symbol}" aria-pressed="${!isMuted(a.symbol)}">${a.code}</button>`).join('');
+    const current = ASSETS.find((a) => a.symbol === state.selected);
+    const onlyCurrent = ASSETS.every((a) => isMuted(a.symbol) === (a.symbol !== current.symbol));
+    $('alerts-only').textContent = onlyCurrent ? 'Hepsini aç' : `Sadece ${current.code}`;
+  }
+
   function renderNotifyToggle() {
     const btn = $('notify-toggle');
     if (!('Notification' in window)) {
@@ -539,6 +564,7 @@
       $('toasts').replaceChildren();
       unreadAlerts = 0;
       renderAlertCount();
+      renderAlertAssets();
       renderWatchlist();
       renderAlertsHistory();
     }
@@ -554,6 +580,17 @@
       renderNotifyToggle();
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleDrawer(false); });
+    $('alert-assets').addEventListener('click', (e) => {
+      const symbol = e.target.closest('[data-toggle]')?.dataset.toggle;
+      if (!symbol) return;
+      const next = new Set(muted);
+      if (next.has(symbol)) next.delete(symbol); else next.add(symbol);
+      setMuted(next);
+    });
+    $('alerts-only').addEventListener('click', () => {
+      const onlyCurrent = $('alerts-only').textContent === 'Hepsini aç';
+      setMuted(onlyCurrent ? [] : ASSETS.map((a) => a.symbol).filter((s) => s !== state.selected));
+    });
 
     const jump = (e) => {
       const el = e.target.closest('[data-symbol]');

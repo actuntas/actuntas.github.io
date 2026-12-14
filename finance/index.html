@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/app.css?v=6">
+  <link rel="stylesheet" href="css/app.css?v=7">
   <script src="js/theme.js?v=6"></script>
 </head>
 <body>
@@ -52,6 +52,13 @@
         </div>
         <button type="button" class="chip-btn" id="notify-toggle">Aç</button>
       </div>
+
+      <div class="drawer__section">
+        <h3>Hangi varlıklar için?</h3>
+        <button type="button" class="text-btn" id="alerts-only">Hepsini aç</button>
+      </div>
+      <p class="drawer__hint">Kapattığın varlıklardan alarm ya da bildirim gelmez, listede de görünmez.</p>
+      <div class="asset-chips" id="alert-assets"></div>
 
       <div class="drawer__section">
         <h3>Son alarmlar</h3>
@@ -136,6 +143,6 @@
   <script src="js/analysis.js?v=6"></script>
   <script src="js/market-layers.js?v=6"></script>
   <script src="js/alerts.js?v=6"></script>
-  <script src="js/app.js?v=7"></script>
+  <script src="js/app.js?v=8"></script>
 </body>
 </html>

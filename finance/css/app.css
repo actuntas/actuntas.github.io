@@ -209,6 +209,10 @@ h1, h2, h3, p { margin: 0; }
 .notify__text { font-size: 12.5px; color: var(--fg-3); }
 .drawer__section { display: flex; justify-content: space-between; align-items: baseline; margin: 26px 0 10px; }
 .drawer__section h3 { font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+.asset-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.asset-chip { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; background: var(--fg); color: var(--bg); }
+.asset-chip[aria-pressed="false"] { background: var(--card-2); color: var(--fg-3); }
+.asset-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .drawer__hint { margin: -4px 0 10px; font-size: 12.5px; line-height: 1.5; color: var(--fg-3); }
 
 .alert { display: grid; grid-template-columns: 4px 1fr; gap: 12px; padding: 12px 14px 12px 0; margin-bottom: 8px; border-radius: 12px; background: var(--card-2); cursor: pointer; overflow: hidden; }
