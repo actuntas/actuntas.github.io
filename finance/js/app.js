@@ -22,8 +22,14 @@
   const CHART_BARS = { daily: 120, intraday: 150 };
   const SPARK_DAYS = 30;
 
+  // Opens on the asset that was selected last time.
+  const SELECTED_KEY = 'finance.selected';
+  const savedSymbol = (() => {
+    try { return localStorage.getItem(SELECTED_KEY); } catch { return null; }
+  })();
+
   const state = {
-    selected: ASSETS[0].symbol,
+    selected: ASSETS.some((a) => a.symbol === savedSymbol) ? savedSymbol : ASSETS[0].symbol,
     timeframe: 'intraday',
     hoverIndex: null,
     assets: new Map(ASSETS.map((a) => [a.symbol, { asset: a, livePrice: null, change24h: null }])),
@@ -104,6 +110,7 @@
 
   function selectAsset(symbol) {
     state.selected = symbol;
+    try { localStorage.setItem(SELECTED_KEY, symbol); } catch { /* storage unavailable */ }
     state.hoverIndex = null;
     renderMarkets();
     renderDetail();
