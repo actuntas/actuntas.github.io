@@ -267,6 +267,8 @@
     $('detail-name').textContent = asset.name === asset.code ? asset.name : `${asset.name} · ${asset.code}`;
     $('detail-tag').textContent = asset.tag ?? (asset.market === 'spot' ? 'spot' : 'vadeli');
     $('detail-price').textContent = fmt(priceOf(entry), asset.decimals);
+    const price = priceOf(entry);
+    document.title = !isNum(price) ? 'Piyasa' : `${asset.code} ${fmt(price, asset.decimals)} · Piyasa`;
     const change = $('detail-change');
     change.textContent = fmtPct(entry.change24h);
     change.className = `pill ${tone(entry.change24h)}`;
