@@ -455,6 +455,7 @@
     try { localStorage.setItem(MUTED_KEY, JSON.stringify([...muted])); } catch { /* storage unavailable */ }
     renderAlertAssets();
     renderAlertsHistory();
+    renderWatchlist();
   }
 
   const alerts = Alerts.create({
@@ -525,7 +526,8 @@
   function renderWatchlist() {
     if ($('alerts-drawer').hidden) return;
     const near = (x) => isNum(x) && x <= alerts.rules.approachAtr * 2;
-    $('watchlist').innerHTML = alerts.watchlist([...state.assets.values()]).map((w) => {
+    const watched = [...state.assets.values()].filter((e) => !isMuted(e.asset.symbol));
+    $('watchlist').innerHTML = alerts.watchlist(watched).map((w) => {
       const { asset } = w.entry;
       const dec = asset.decimals;
       const pctAway = (l) => fmt(Math.abs(l.price / w.price - 1) * 100, 1);
@@ -540,7 +542,8 @@
         <div class="track"><i style="left:${pos}%"></i></div>
         <div class="watch__ends">${sup}${res}</div>
       </div>`;
-    }).join('');
+    }).join('')
+      || '<p class="empty">Alarmı açık varlık yok. Yukarıdan seçebilirsin.</p>';
   }
 
   function renderAlertAssets() {
